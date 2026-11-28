@@ -53,6 +53,22 @@ var currentScrollLoop = 1;
 var globalSettings = null;
 var visitedReels = [];
 
+// Scroll position to restore after a re-intervention check-in (null = start at top).
+var savedScrollBeforeReIntervention = null;
+
+function getEffectiveScrollTop() {
+    var w = (typeof window.scrollY === 'number') ? window.scrollY : 0;
+    var d = document.documentElement ? (document.documentElement.scrollTop || 0) : 0;
+    var b = document.body ? (document.body.scrollTop || 0) : 0;
+    return Math.max(w, d, b);
+}
+
+function setEffectiveScrollTop(y) {
+    try { window.scrollTo(0, y); } catch(e) {}
+    if (document.documentElement) document.documentElement.scrollTop = y;
+    if (document.body) document.body.scrollTop = y;
+}
+
 function checkReelMode() {
     var url = window.location.href;
     return url.includes('youtube.com/shorts') || 
@@ -62,21 +78,28 @@ function checkReelMode() {
 
 var init = function(){
 
+	// A re-intervention check-in should resume at the same scroll depth;
+	// only a fresh visit starts at the top.
+	var restoreY = savedScrollBeforeReIntervention;
+	savedScrollBeforeReIntervention = null;
+
 	if ('scrollRestoration' in history) {
 		history.scrollRestoration = 'manual';
 	}
-	window.scrollTo(0, 0);
-	$(window).scrollTop(0);
+	if (restoreY === null) {
+		window.scrollTo(0, 0);
+		$(window).scrollTop(0);
 
-	if (window.location.hash) {
-		setTimeout(function() {
-			window.scrollTo(0, 0);
-			$(window).scrollTop(0);
-		}, 50);
-		setTimeout(function() {
-			window.scrollTo(0, 0);
-			$(window).scrollTop(0);
-		}, 200);
+		if (window.location.hash) {
+			setTimeout(function() {
+				window.scrollTo(0, 0);
+				$(window).scrollTop(0);
+			}, 50);
+			setTimeout(function() {
+				window.scrollTo(0, 0);
+				$(window).scrollTop(0);
+			}, 200);
+		}
 	}
 
 	depthBottomPixel = meterToPixel(depthBottomMeters);
@@ -223,6 +246,12 @@ var init = function(){
         updateReelsUI();
     } else {
         attachScrollListener();
+    }
+
+    // Restore the pre-check-in scroll depth and refresh the sink UI to match.
+    if (restoreY !== null) {
+        setEffectiveScrollTop(restoreY);
+        $(window).trigger('scroll');
     }
 
     // Continuously poll for URL changes to handle SPA navigation
@@ -929,6 +958,9 @@ function runAnchorIntervention(settings, onComplete) {
 }
 
 function runReIntervention(settings) {
+    // Remember where the user was so the next check-in resumes at this depth.
+    savedScrollBeforeReIntervention = getEffectiveScrollTop();
+
     $(".anchor").remove();
     $("#anchor-overlay").remove();
 
