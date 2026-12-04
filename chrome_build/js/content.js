@@ -53,20 +53,35 @@ var currentScrollLoop = 1;
 var globalSettings = null;
 var visitedReels = [];
 
-// Scroll position to restore after a re-intervention check-in (null = start at top).
-var savedScrollBeforeReIntervention = null;
+// The re-intervention overlay must not change the page: no body CSS that
+// clamps scroll, no re-init. Media is paused while the overlay is visible.
+var pausedSiteMedia = [];
 
-function getEffectiveScrollTop() {
-    var w = (typeof window.scrollY === 'number') ? window.scrollY : 0;
-    var d = document.documentElement ? (document.documentElement.scrollTop || 0) : 0;
-    var b = document.body ? (document.body.scrollTop || 0) : 0;
-    return Math.max(w, d, b);
+function pauseSiteMedia() {
+    pausedSiteMedia = [];
+    var media = document.querySelectorAll('video, audio');
+    for (var i = 0; i < media.length; i++) {
+        var m = media[i];
+        if (!m.paused && !m.ended) {
+            try {
+                m.pause();
+                pausedSiteMedia.push(m);
+            } catch (e) {}
+        }
+    }
 }
 
-function setEffectiveScrollTop(y) {
-    try { window.scrollTo(0, y); } catch(e) {}
-    if (document.documentElement) document.documentElement.scrollTop = y;
-    if (document.body) document.body.scrollTop = y;
+function resumeSiteMedia() {
+    for (var i = 0; i < pausedSiteMedia.length; i++) {
+        var m = pausedSiteMedia[i];
+        if (m && m.isConnected) {
+            try {
+                var p = m.play();
+                if (p && typeof p.catch === 'function') p.catch(function() {});
+            } catch (e) {}
+        }
+    }
+    pausedSiteMedia = [];
 }
 
 function checkReelMode() {
@@ -78,28 +93,21 @@ function checkReelMode() {
 
 var init = function(){
 
-	// A re-intervention check-in should resume at the same scroll depth;
-	// only a fresh visit starts at the top.
-	var restoreY = savedScrollBeforeReIntervention;
-	savedScrollBeforeReIntervention = null;
-
 	if ('scrollRestoration' in history) {
 		history.scrollRestoration = 'manual';
 	}
-	if (restoreY === null) {
-		window.scrollTo(0, 0);
-		$(window).scrollTop(0);
+	window.scrollTo(0, 0);
+	$(window).scrollTop(0);
 
-		if (window.location.hash) {
-			setTimeout(function() {
-				window.scrollTo(0, 0);
-				$(window).scrollTop(0);
-			}, 50);
-			setTimeout(function() {
-				window.scrollTo(0, 0);
-				$(window).scrollTop(0);
-			}, 200);
-		}
+	if (window.location.hash) {
+		setTimeout(function() {
+			window.scrollTo(0, 0);
+			$(window).scrollTop(0);
+		}, 50);
+		setTimeout(function() {
+			window.scrollTo(0, 0);
+			$(window).scrollTop(0);
+		}, 200);
 	}
 
 	depthBottomPixel = meterToPixel(depthBottomMeters);
@@ -248,12 +256,6 @@ var init = function(){
         attachScrollListener();
     }
 
-    // Restore the pre-check-in scroll depth and refresh the sink UI to match.
-    if (restoreY !== null) {
-        setEffectiveScrollTop(restoreY);
-        $(window).trigger('scroll');
-    }
-
     // Continuously poll for URL changes to handle SPA navigation
     setInterval(function() {
         if (window.location.href !== lastUrl) {
@@ -379,7 +381,9 @@ function runAnchorIntervention(settings, onComplete) {
     let wrapper = $('<div class="anchor-wrapper"></div>');
     overlay.append(wrapper);
     $("body").append(overlay);
-    $("body").addClass("anchor-active");
+    // Re-interventions are pure overlays: never clamp the page scroll/layout.
+    let usesBodyLock = !settings.isReIntervention;
+    if (usesBodyLock) $("body").addClass("anchor-active");
     removeHideStyle();
 
     function prependFavicon() {
@@ -426,7 +430,7 @@ function runAnchorIntervention(settings, onComplete) {
         } else {
             logAttempt('opened');
             chrome.runtime.sendMessage({type: "bypassSuccess"}, function(response) {
-                $("body").removeClass("anchor-active");
+                if (usesBodyLock) $("body").removeClass("anchor-active");
                 overlay.css("opacity", "0");
                 setTimeout(function() {
                     overlay.remove();
@@ -527,7 +531,7 @@ function runAnchorIntervention(settings, onComplete) {
                 type: "bypassSuccessCustom", 
                 durationMinutes: selectedMins
             }, function(response) {
-                $("body").removeClass("anchor-active");
+                if (usesBodyLock) $("body").removeClass("anchor-active");
                 overlay.css("opacity", "0");
                 setTimeout(function() {
                     overlay.remove();
@@ -958,11 +962,27 @@ function runAnchorIntervention(settings, onComplete) {
 }
 
 function runReIntervention(settings) {
-    // Remember where the user was so the next check-in resumes at this depth.
-    savedScrollBeforeReIntervention = getEffectiveScrollTop();
-
-    $(".anchor").remove();
+    // Pure overlay: leave the page, its scroll position and its video alone.
+    // Only pause media while the check-in is visible; never re-init the sink.
+    pauseSiteMedia();
     $("#anchor-overlay").remove();
+
+    var blockScroll = function(e) { e.preventDefault(); e.stopPropagation(); };
+    var blockKeys = function(e) {
+        if (["ArrowDown","Space","PageDown","PageUp","ArrowUp","Home","End"].indexOf(e.code) > -1) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+    };
+    window.addEventListener('wheel', blockScroll, {passive:false, capture:true});
+    window.addEventListener('touchmove', blockScroll, {passive:false, capture:true});
+    window.addEventListener('keydown', blockKeys, {passive:false, capture:true});
+
+    function unblockPage() {
+        window.removeEventListener('wheel', blockScroll, {capture:true});
+        window.removeEventListener('touchmove', blockScroll, {capture:true});
+        window.removeEventListener('keydown', blockKeys, {capture:true});
+    }
 
     let siteName = window.location.hostname;
     if (siteName.startsWith("www.")) {
@@ -990,7 +1010,8 @@ function runReIntervention(settings) {
 
     overlay.append(wrapper);
     $("body").append(overlay);
-    $("body").addClass("anchor-active");
+    // No body.anchor-active here: it forces overflow:hidden/height:100vh and
+    // can clamp or jump the scroll position of the underlying page.
 
     function handleCancel() {
         chrome.runtime.sendMessage({type: "logAttempt", action: "saved"}, function() {
@@ -1019,18 +1040,25 @@ function runReIntervention(settings) {
     
     wrapper.append(closeBtn).append(interventionBtn);
 
-    closeBtn.click(handleCancel);
+    closeBtn.click(function() {
+        unblockPage();
+        handleCancel();
+    });
     interventionBtn.click(function() {
         overlay.remove();
-        $("body").removeClass("anchor-active");
-        
+
         let reSettings = { ...settings };
+        reSettings.isReIntervention = true;
         if (settings.reInterventionType && settings.reInterventionType !== 'same') {
             reSettings.anchorType = settings.reInterventionType;
         }
-        
+
+        // Keep the page exactly as it was. Do NOT call init(): that would
+        // scroll to top and re-create the sink. Resume media only after the
+        // user finishes this second mindful pause.
         runAnchorIntervention(reSettings, function() {
-            init();
+            unblockPage();
+            resumeSiteMedia();
             startReInterventionTimer(reSettings);
         });
     });
