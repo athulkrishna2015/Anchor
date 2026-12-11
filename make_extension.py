@@ -114,8 +114,7 @@ def sign_firefox(version_override=None):
     secret = env.get("AMO_JWT_SECRET")
     
     if not issuer or not secret:
-        print("\nError: AMO_JWT_ISSUER or AMO_JWT_SECRET not found in .env")
-        return
+        raise SystemExit("Error: AMO_JWT_ISSUER or AMO_JWT_SECRET not found in .env (required for --sign)")
 
     manifest = transform_manifest_for_firefox(load_manifest(version_override))
     copy_unpacked_build(FIREFOX_TEMP_BUILD_DIR, manifest)
@@ -160,6 +159,8 @@ def publish_release(version, chrome_file, firefox_file):
     tag = f"v{version}"
     notes = Path("CHANGELOG.md").read_text()
     start = notes.find(f"## [{version}]")
+    if start < 0:
+        notes = f"Anchor {version}"
     if start >= 0:
         end = notes.find("\n## [", start + 1)
         notes = notes[start:end if end >= 0 else None].strip()
@@ -188,6 +189,8 @@ if __name__ == "__main__":
     signed_firefox_file = sign_firefox(args.version) if args.sign else None
 
     if args.release:
+        if args.sign and not signed_firefox_file:
+            raise SystemExit("Error: --release with --sign requires a successfully signed XPI; refusing to publish an unsigned build.")
         version = args.version or load_manifest().get("version", "1.0.0")
         publish_release(version, chrome_file, signed_firefox_file or firefox_file)
 

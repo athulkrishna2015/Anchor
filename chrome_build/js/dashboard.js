@@ -21,6 +21,28 @@ $(document).ready(function() {
         $(".nav-links li[data-section='overview']").click();
     });
 
+    // Version label (which build is running)
+    try {
+        $("#extension-version").text("v" + chrome.runtime.getManifest().version);
+    } catch(e) {}
+
+    function normalizeDomainInput(raw) {
+        if (typeof raw !== 'string') return '';
+        var d = raw.trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0].split('?')[0].split('#')[0].split(':')[0];
+        if (d.startsWith('www.')) d = d.substring(4);
+        return d.replace(/\.+$/, '');
+    }
+
+    function isValidDomain(d) {
+        return /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(d || '');
+    }
+
+    function parseClampedInt(selector, fallback, min, max) {
+        var n = parseInt($(selector).val(), 10);
+        if (!Number.isFinite(n)) return fallback;
+        return Math.min(max, Math.max(min, n));
+    }
+
     // Toast Save Notification
     let toastTimeout;
     function showToast() {
@@ -37,14 +59,12 @@ $(document).ready(function() {
 
         let domainsStr = $("#setting--domains-list").val() || "";
         let parsedDomains = domainsStr.split("\n")
-            .map(line => line.trim().toLowerCase())
-            .filter(line => line.length > 0);
+            .map(line => normalizeDomainInput(line))
+            .filter(line => isValidDomain(line));
 
         let storageData = {
             operatingMode: $("#setting--operating-mode").val(),
             anchorEnabled: $("#setting--anchor-enabled").is(":checked"),
-            anchorBypassMode: 'cooldown',
-            reInterventionEnabled: true,
             closeTabOnLeave: $("#setting--anchor-close-tab").is(":checked"),
 
             scheduleEnabled: $("#setting--schedule-enabled").is(":checked"),
@@ -52,10 +72,10 @@ $(document).ready(function() {
             scheduleEnd: $("#setting--schedule-end").val(),
             scheduleStrict: $("#setting--schedule-strict").is(":checked"),
 
-            customDepth: parseInt($("#setting--anchor-depth").val()) || 10,
-            scrollBuffer: parseInt($("#setting--anchor-scroll-buffer").val()) !== undefined ? parseInt($("#setting--anchor-scroll-buffer").val()) : 2,
-            reelLimit: parseInt($("#setting--anchor-reel-limit").val()) || 10,
-            reelBuffer: parseInt($("#setting--anchor-reel-buffer").val()) !== undefined ? parseInt($("#setting--anchor-reel-buffer").val()) : 2,
+            customDepth: parseClampedInt("#setting--anchor-depth", 10, 1, 1000),
+            scrollBuffer: parseClampedInt("#setting--anchor-scroll-buffer", 2, 0, 1000),
+            reelLimit: parseClampedInt("#setting--anchor-reel-limit", 10, 1, 10000),
+            reelBuffer: parseClampedInt("#setting--anchor-reel-buffer", 2, 0, 1000),
             cpuSetting: $("#setting--anchor-cpu").val(),
             showDepthIndicator: $("#setting--depth-indicator-enabled").is(":checked")
         };
@@ -292,29 +312,26 @@ $(document).ready(function() {
                 let savedMin = stats.saved * 3;
                 let capitalizedDomain = site.charAt(0).toUpperCase() + site.slice(1).split('.')[0];
 
-                breakdownList.append(`
-                    <div class="website-item" data-site="${site}">
-                        <div class="website-item-left">
-                            <span class="website-icon" style="display:inline-flex; align-items:center; justify-content:center;"><img src="https://www.google.com/s2/favicons?sz=64&domain=${site}" style="width:20px; height:20px; border-radius:3px; display:block;" /></span>
-                            <span class="website-name" style="margin-left:8px;">${capitalizedDomain}</span>
-                        </div>
-                        <div class="website-item-right">
-                            <span class="website-saved-val">${savedMin} mins saved</span>
-                            <span class="caret-icon">❯</span>
-                        </div>
-                    </div>
-                `);
+                var faviconImg = $('<img>').attr('src', 'https://www.google.com/s2/favicons?sz=64&domain=' + encodeURIComponent(site))
+                    .attr('style', 'width:20px; height:20px; border-radius:3px; display:block;');
+                var iconSpan = $('<span class="website-icon" style="display:inline-flex; align-items:center; justify-content:center;"></span>').append(faviconImg);
+                var leftBox = $('<div class="website-item-left"></div>')
+                    .append(iconSpan)
+                    .append($('<span class="website-name" style="margin-left:8px;"></span>').text(capitalizedDomain));
+                var rightBox = $('<div class="website-item-right"></div>')
+                    .append($('<span class="website-saved-val"></span>').text(savedMin + ' mins saved'))
+                    .append($('<span class="caret-icon">\u276f</span>'));
+                breakdownList.append($('<div class="website-item"></div>').attr('data-site', site).append(leftBox).append(rightBox));
             });
         }
     }
 
     // Search bar functionality to add websites on Enter
-    $("#website-search-input").keypress(function(e) {
-        if (e.which === 13) {
-            let site = $(this).val().trim().toLowerCase();
-            if (site.startsWith("www.")) site = site.substring(4);
-            
-            if (site.length > 0) {
+    $("#website-search-input").keydown(function(e) {
+        if (e.key === 'Enter') {
+            let site = normalizeDomainInput($(this).val());
+
+            if (isValidDomain(site)) {
                 chrome.storage.local.get(['operatingMode', 'exclusions', 'allowlist'], function(res) {
                     let mode = res.operatingMode || 'allowlist';
                     let exclusions = res.exclusions || [];
@@ -360,7 +377,7 @@ $(document).ready(function() {
 
         let capitalizedDomain = site.charAt(0).toUpperCase() + site.slice(1).split('.')[0];
         $("#detail-site-title").text(capitalizedDomain);
-        $("#detail-site-icon").html(`<img src="https://www.google.com/s2/favicons?sz=64&domain=${site}" style="width:28px; height:28px; border-radius:4px; display:block;" />`);
+        $("#detail-site-icon").empty().append($('<img>').attr('src', 'https://www.google.com/s2/favicons?sz=64&domain=' + encodeURIComponent(site)).attr('style', 'width:28px; height:28px; border-radius:4px; display:block;'));
 
         // Load stats for this website
         chrome.storage.local.get(['anchor_attempts_log'], function(result) {
@@ -428,6 +445,10 @@ $(document).ready(function() {
                             $("#btn-back-to-overview").click();
                             reloadOverview();
                         });
+                    } else {
+                        // Already unblocked in blocklist mode: just go back to overview.
+                        $("#btn-back-to-overview").click();
+                        reloadOverview();
                     }
                 }
             });
@@ -513,8 +534,8 @@ $(document).ready(function() {
             // Read custom duration if custom option is selected
             const durationSelect = $("#modal-override-anchor-duration").val();
             if (durationSelect === "custom") {
-                let customVal = parseInt($("#modal-override-anchor-duration-custom").val());
-                overrides.anchorDuration = (!isNaN(customVal) && customVal >= 21) ? Math.min(customVal, 300) : 30;
+                let customVal = parseInt($("#modal-override-anchor-duration-custom").val(), 10);
+                overrides.anchorDuration = Number.isFinite(customVal) ? Math.min(300, Math.max(21, customVal)) : 30;
             } else {
                 overrides.anchorDuration = parseInt(durationSelect) || 6;
             }
@@ -819,6 +840,23 @@ $(document).ready(function() {
             'anchor_stats_total', 'anchor_stats_saved', 'anchor_stats_opened', 'anchor_attempts_log',
             'customDepth', 'scrollBuffer', 'reelLimit', 'reelBuffer', 'cpuSetting', 'anchorEnabled', 'anchorType', 'showDepthIndicator'
         ], function(result) {
+            if (isStrictLocked) {
+                let inSched = true;
+                try {
+                    let nowD = new Date();
+                    let cur = nowD.getHours() * 60 + nowD.getMinutes();
+                    function toMins(v, fb) {
+                        let pt = String(v || '').split(':');
+                        let hh = parseInt(pt[0], 10), mm = parseInt(pt[1], 10);
+                        return (Number.isFinite(hh) && Number.isFinite(mm)) ? hh * 60 + mm : fb;
+                    }
+                    let st = toMins(result.scheduleStart, 9 * 60);
+                    let en = toMins(result.scheduleEnd, 17 * 60);
+                    inSched = (st <= en) ? (cur >= st && cur <= en) : (cur >= st || cur <= en);
+                    if (!result.scheduleEnabled) inSched = false;
+                } catch(e) {}
+                if (!inSched) { location.reload(); return; }
+            }
             let activeMode = result.operatingMode || 'allowlist';
             let exclusions = result.exclusions || [];
             let allowlist = result.allowlist || [];

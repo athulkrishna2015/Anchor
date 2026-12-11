@@ -1,16 +1,78 @@
-var bypassedTabs = {};
+var bypassedTabs = {}; // tabId -> expiry timestamp; mirrored to storage so bypasses survive service-worker restarts
+var BYPASSED_TABS_KEY = 'anchor_bypassed_tabs';
+var ONCE_MODE_BYPASS_MS = 12 * 60 * 60 * 1000;
+var logQueue = Promise.resolve();
+
+function normalizeDomain(host) {
+    if (!host || typeof host !== 'string') return '';
+    var d = host.trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0].split(':')[0];
+    if (d.startsWith('www.')) d = d.substring(4);
+    else if (d.startsWith('m.')) d = d.substring(2);
+    return d;
+}
+
+function domainMatches(hostname, entry, scope) {
+    var h = normalizeDomain(hostname);
+    var e = normalizeDomain(entry);
+    if (!h || !e) return false;
+    if (scope === 'exact') return h === e;
+    return h === e || h.endsWith('.' + e);
+}
+
+function clampNum(value, fallback, min, max) {
+    var n = Number(value);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.min(max, Math.max(min, n));
+}
+
+function mergeBypassedTabs(saved) {
+    if (!saved || typeof saved !== 'object') return;
+    var now = Date.now();
+    Object.keys(saved).forEach(function(k) {
+        if (saved[k] > now) bypassedTabs[k] = saved[k];
+    });
+}
+
+function persistBypassedTabs() {
+    chrome.storage.local.get([BYPASSED_TABS_KEY], function(result) {
+        var merged = (result && result[BYPASSED_TABS_KEY]) || {};
+        var now = Date.now();
+        Object.keys(merged).forEach(function(k) { if (!(merged[k] > now)) delete merged[k]; });
+        Object.keys(bypassedTabs).forEach(function(k) {
+            if (bypassedTabs[k] > now) merged[k] = bypassedTabs[k];
+            else delete bypassedTabs[k];
+        });
+        chrome.storage.local.set({ [BYPASSED_TABS_KEY]: merged });
+    });
+}
+
+function rememberBypass(tabId, expiry) {
+    bypassedTabs[tabId] = expiry;
+    persistBypassedTabs();
+    return expiry;
+}
 
 chrome.tabs.onRemoved.addListener(function(tabId) {
-    delete bypassedTabs[tabId];
+    if (bypassedTabs[tabId] !== undefined) {
+        delete bypassedTabs[tabId];
+        persistBypassedTabs();
+    }
 });
 
 chrome.runtime.onMessage.addListener(
   function(request, sender, sendResponse) {
     if (request.type === "fetchFavicon") {
-        let domain = request.domain;
-        let url = `https://www.google.com/s2/favicons?sz=128&domain=${domain}`;
+        let domain = normalizeDomain(request.domain);
+        if (!domain || !/^[a-z0-9.-]+$/.test(domain)) {
+            sendResponse({error: 'invalid domain'});
+            return;
+        }
+        let url = `https://www.google.com/s2/favicons?sz=128&domain=${encodeURIComponent(domain)}`;
         fetch(url)
-            .then(response => response.blob())
+            .then(response => {
+                if (!response.ok) throw new Error('favicon HTTP ' + response.status);
+                return response.blob();
+            })
             .then(blob => {
                 let reader = new FileReader();
                 reader.onloadend = function() {
@@ -32,89 +94,103 @@ chrome.runtime.onMessage.addListener(
     
     if (request.type === "bypassSuccess" && sender.tab) {
         let tabId = sender.tab.id;
-        bypassedTabs[tabId] = true;
-        
-        let url;
+        let domain = '';
         try {
-            url = new URL(sender.tab.url);
-            let domain = url.hostname;
-            if (domain.startsWith("www.")) domain = domain.substring(4);
-            
-            chrome.storage.local.get(['anchorBypassTime'], function(result) {
-                let mode = 'cooldown';
-                let time = result.anchorBypassTime || 5;
-                if (mode === 'cooldown') {
-                    let key = "cooldown_" + domain;
-                    let expiry = Date.now() + time * 60 * 1000;
-                    chrome.storage.local.set({ [key]: expiry });
-                }
-            });
+            domain = normalizeDomain(new URL(sender.tab.url).hostname);
         } catch(e) {}
-        
-        sendResponse({ success: true });
+
+        chrome.storage.local.get(['anchorBypassMode', 'anchorBypassTime'], function(result) {
+            let mode = result.anchorBypassMode || 'cooldown';
+            let time = clampNum(result.anchorBypassTime, 5, 1, 1440);
+            let expiry;
+            if (mode === 'cooldown') {
+                expiry = Date.now() + time * 60 * 1000;
+                if (domain) {
+                    chrome.storage.local.set({ ["cooldown_" + domain]: expiry });
+                }
+            } else {
+                // 'once' mode: remember this tab only, no domain cooldown.
+                expiry = Date.now() + ONCE_MODE_BYPASS_MS;
+            }
+            rememberBypass(tabId, expiry);
+            sendResponse({ success: true });
+        });
         return true;
     }
-
+    
     if (request.type === "bypassSuccessCustom" && sender.tab) {
         let tabId = sender.tab.id;
-        bypassedTabs[tabId] = true;
-        let durationMinutes = request.durationMinutes || 5;
-        
-        try {
-            let url = new URL(sender.tab.url);
-            let domain = url.hostname;
-            if (domain.startsWith("www.")) domain = domain.substring(4);
-            
-            let key = "cooldown_" + domain;
-            let expiry = Date.now() + durationMinutes * 60 * 1000;
-            chrome.storage.local.set({ [key]: expiry });
-        } catch(e) {}
-        
-        sendResponse({ success: true });
-        return true;
-    }
+        let durationMinutes = clampNum(request.durationMinutes, 5, 1, 1440);
+        let domain = '';
 
+        try {
+            domain = normalizeDomain(new URL(sender.tab.url).hostname);
+        } catch(e) {}
+
+        let expiry = Date.now() + durationMinutes * 60 * 1000;
+        rememberBypass(tabId, expiry);
+        if (domain) {
+            chrome.storage.local.set({ ["cooldown_" + domain]: expiry });
+        }
+
+        sendResponse({ success: true });
+        return;
+    }
+    
     if (request.type === "logAttempt") {
         let action = request.action;
-        let domain = "";
+        if (action !== 'saved' && action !== 'opened') {
+            sendResponse({ success: false });
+            return;
+        }
+        let domain = '';
         if (sender.tab && sender.tab.url) {
             try {
-                let url = new URL(sender.tab.url);
-                domain = url.hostname;
-                if (domain.startsWith("www.")) domain = domain.substring(4);
+                domain = normalizeDomain(new URL(sender.tab.url).hostname);
             } catch(e) {}
         }
-        if (domain) {
-            chrome.storage.local.get(['anchor_attempts_log', 'anchor_stats_total', 'anchor_stats_saved', 'anchor_stats_opened'], function(result) {
-                let log = result.anchor_attempts_log || [];
-                let total = result.anchor_stats_total || 0;
-                let saved = result.anchor_stats_saved || 0;
-                let opened = result.anchor_stats_opened || 0;
-                
-                log.push({
-                    timestamp: Date.now(),
-                    host: domain,
-                    action: action
-                });
-                
-                let update = {
-                    anchor_attempts_log: log,
-                    anchor_stats_total: total + 1
-                };
-                
-                if (action === 'saved') {
-                    update.anchor_stats_saved = saved + 1;
-                } else {
-                    update.anchor_stats_opened = opened + 1;
-                }
-                
-                chrome.storage.local.set(update, function() {
-                    sendResponse({ success: true });
+        if (!domain) {
+            sendResponse({ success: false });
+            return;
+        }
+        // Serialize read-modify-write so concurrent tabs cannot lose increments,
+        // and prune the log so it can never grow past the storage quota.
+        logQueue = logQueue.then(function() {
+            return new Promise(function(resolve) {
+                chrome.storage.local.get(['anchor_attempts_log', 'anchor_stats_total', 'anchor_stats_saved', 'anchor_stats_opened'], function(result) {
+                    let cutoff = Date.now() - 365 * 24 * 60 * 60 * 1000;
+                    let log = (result.anchor_attempts_log || []).filter(function(e) {
+                        return e && Number.isFinite(e.timestamp) && e.timestamp >= cutoff;
+                    });
+                    while (log.length > 10000) log.shift();
+                    let total = result.anchor_stats_total || 0;
+                    let saved = result.anchor_stats_saved || 0;
+                    let opened = result.anchor_stats_opened || 0;
+
+                    log.push({
+                        timestamp: Date.now(),
+                        host: domain,
+                        action: action
+                    });
+
+                    let update = {
+                        anchor_attempts_log: log,
+                        anchor_stats_total: total + 1
+                    };
+                    if (action === 'saved') {
+                        update.anchor_stats_saved = saved + 1;
+                    } else {
+                        update.anchor_stats_opened = opened + 1;
+                    }
+
+                    chrome.storage.local.set(update, function() { resolve(); });
                 });
             });
-        } else {
+        }).then(function() {
+            sendResponse({ success: true });
+        }).catch(function() {
             sendResponse({ success: false });
-        }
+        });
         return true;
     }
 
@@ -123,9 +199,7 @@ chrome.runtime.onMessage.addListener(
       let checkUrl = request.url || (sender.tab && sender.tab.url);
       if (checkUrl) {
           try {
-              let url = new URL(checkUrl);
-              domain = url.hostname;
-              if (domain.startsWith("www.")) domain = domain.substring(4);
+              domain = normalizeDomain(new URL(checkUrl).hostname);
           } catch(e) {}
       }
       
@@ -133,6 +207,7 @@ chrome.runtime.onMessage.addListener(
       let domainSettingsKey = "domainSettings_" + domain;
 
       chrome.storage.local.get(null, function(result) {
+        mergeBypassedTabs(result[BYPASSED_TABS_KEY]);
         let currentStatus = result.status;
         if (currentStatus === undefined) currentStatus = 1; // default to 1
         
@@ -140,7 +215,7 @@ chrome.runtime.onMessage.addListener(
         let isExcluded = false;
 
         let reInterventionEnabled = true;
-        let reInterventionInterval = 10;
+        let reInterventionInterval = clampNum(result.reInterventionInterval, 10, 1, 1440);
         let sinkingEnabled = true;
         let activeCooldownRemainingMinutes = null;
         
@@ -184,7 +259,22 @@ chrome.runtime.onMessage.addListener(
         let scheduleEnabled = result.scheduleEnabled === undefined ? false : result.scheduleEnabled;
         let scheduleStart = result.scheduleStart || '09:00';
         let scheduleEnd = result.scheduleEnd || '17:00';
-        let scheduleDays = result.scheduleDays || [1, 2, 3, 4, 5];
+        let scheduleDays = [0, 1, 2, 3, 4, 5, 6];
+        if (Array.isArray(result.scheduleDays)) {
+            let validDays = result.scheduleDays.filter(function(d) {
+                return Number.isInteger(d) && d >= 0 && d <= 6;
+            });
+            // An explicitly empty list means "never in schedule"; a non-empty
+            // list with no valid entries falls back to all days.
+            scheduleDays = (result.scheduleDays.length === 0) ? [] : (validDays.length ? validDays : [0, 1, 2, 3, 4, 5, 6]);
+        }
+        function parseTimeToMinutes(value, fallback) {
+            let parts = String(value || '').split(':');
+            let h = parseInt(parts[0], 10);
+            let m = parseInt(parts[1], 10);
+            if (!Number.isFinite(h) || !Number.isFinite(m) || h < 0 || h > 23 || m < 0 || m > 59) return fallback;
+            return h * 60 + m;
+        }
         
         if (!isExcluded && currentStatus === 1 && scheduleEnabled) {
             let now = new Date();
@@ -196,11 +286,8 @@ chrome.runtime.onMessage.addListener(
                 let currentMins = now.getMinutes();
                 let currentTimeVal = currentHours * 60 + currentMins;
                 
-                let startParts = scheduleStart.split(":");
-                let startTimeVal = parseInt(startParts[0]) * 60 + parseInt(startParts[1]);
-                
-                let endParts = scheduleEnd.split(":");
-                let endTimeVal = parseInt(endParts[0]) * 60 + parseInt(endParts[1]);
+                let startTimeVal = parseTimeToMinutes(scheduleStart, 9 * 60);
+                let endTimeVal = parseTimeToMinutes(scheduleEnd, 17 * 60);
                 
                 let inSchedule = false;
                 if (startTimeVal <= endTimeVal) {
@@ -215,61 +302,31 @@ chrome.runtime.onMessage.addListener(
             }
         }
         
-        // Only run website blocklist/allowlist checks if we aren't already excluded by schedule/cooldown
-        if (!isExcluded && checkUrl) {
-            try {
-                let url = new URL(checkUrl);
-                if (mode === 'blocklist') {
-                    if (result.exclusions) {
-                        isExcluded = result.exclusions.some(ex => {
-                            let siteSettings = result["domainSettings_" + ex];
-                            if (siteSettings && siteSettings.scope === 'exact') {
-                                return url.hostname === ex;
-                            }
-                            return url.hostname === ex || url.hostname.endsWith('.' + ex);
-                        });
-                    }
-                } else if (mode === 'allowlist') {
-                    if (result.allowlist) {
-                        isExcluded = !result.allowlist.some(ex => {
-                            let siteSettings = result["domainSettings_" + ex];
-                            if (siteSettings && siteSettings.scope === 'exact') {
-                                return url.hostname === ex;
-                            }
-                            return url.hostname === ex || url.hostname.endsWith('.' + ex);
-                        });
-                    } else {
-                        isExcluded = true; // Blocked everywhere by default
-                    }
-                }
-            } catch(e) {}
-        }
-        
+        // Website list check (skipped when already excluded by schedule/cooldown)
         let isTarget = false;
         if (checkUrl) {
             try {
                 let url = new URL(checkUrl);
+                let listMatches = function(list) {
+                    return (list || []).some(function(ex) {
+                        let siteSettings = result["domainSettings_" + normalizeDomain(ex)];
+                        return domainMatches(url.hostname, ex, siteSettings && siteSettings.scope);
+                    });
+                };
                 if (mode === 'blocklist') {
                     if (result.exclusions) {
-                        isTarget = !result.exclusions.some(ex => {
-                            let siteSettings = result["domainSettings_" + ex];
-                            if (siteSettings && siteSettings.scope === 'exact') {
-                                return url.hostname === ex;
-                            }
-                            return url.hostname === ex || url.hostname.endsWith('.' + ex);
-                        });
+                        let matched = listMatches(result.exclusions);
+                        isTarget = !matched;
+                        if (matched) isExcluded = true;
                     } else {
                         isTarget = true;
                     }
                 } else if (mode === 'allowlist') {
                     if (result.allowlist) {
-                        isTarget = result.allowlist.some(ex => {
-                            let siteSettings = result["domainSettings_" + ex];
-                            if (siteSettings && siteSettings.scope === 'exact') {
-                                return url.hostname === ex;
-                            }
-                            return url.hostname === ex || url.hostname.endsWith('.' + ex);
-                        });
+                        isTarget = listMatches(result.allowlist);
+                        if (!isTarget) isExcluded = true;
+                    } else {
+                        isExcluded = true; // No allowlist configured: blocked nowhere
                     }
                 }
             } catch(e) {}
@@ -289,14 +346,14 @@ chrome.runtime.onMessage.addListener(
             isExcluded: isExcluded,
             isTarget: isTarget,
             attemptsCount24h: siteAttempts.length,
-            customDepth: result.customDepth || 10,
+            customDepth: clampNum(result.customDepth, 10, 1, 1000),
             cpuSetting: result.cpuSetting || 'high',
-            reelLimit: result.reelLimit || 10,
-            scrollBuffer: result.scrollBuffer !== undefined ? result.scrollBuffer : 2,
-            reelBuffer: result.reelBuffer !== undefined ? result.reelBuffer : 2,
+            reelLimit: clampNum(result.reelLimit, 10, 1, 10000),
+            scrollBuffer: clampNum(result.scrollBuffer, 2, 0, 1000),
+            reelBuffer: clampNum(result.reelBuffer, 2, 0, 1000),
             anchorEnabled: result.anchorEnabled === undefined ? true : result.anchorEnabled,
             anchorType: result.anchorType || 'basicBreath',
-            anchorDuration: result.anchorDuration || 5,
+            anchorDuration: clampNum(result.anchorDuration, 5, 1, 3600),
             anchorPhrase: result.anchorPhrase || 'Take a deep breath...',
             anchorTextLength: result.anchorTextLength || 'short',
             anchorTextComplexity: result.anchorTextComplexity || 'lowercase',
@@ -305,12 +362,12 @@ chrome.runtime.onMessage.addListener(
             anchorAlternativesList: result.anchorAlternativesList || '',
             anchorIntentionWarning: result.anchorIntentionWarning === undefined ? true : result.anchorIntentionWarning,
             anchorBypassMode: anchorBypassMode,
-            anchorBypassTime: result.anchorBypassTime || 5,
+            anchorBypassTime: clampNum(result.anchorBypassTime, 5, 1, 1440),
             activeCooldownRemainingMinutes: activeCooldownRemainingMinutes,
             reInterventionEnabled: reInterventionEnabled,
-            reInterventionInterval: reInterventionInterval,
+            reInterventionInterval: clampNum(reInterventionInterval, 10, 1, 1440),
             reInterventionMode: result.reInterventionMode || 'time',
-            reInterventionScrollMult: result.reInterventionScrollMult || 1.0,
+            reInterventionScrollMult: clampNum(result.reInterventionScrollMult, 1.0, 0.1, 100),
             reInterventionType: result.reInterventionType || 'same',
             sinkingEnabled: sinkingEnabled,
             showDepthIndicator: result.showDepthIndicator === undefined ? true : result.showDepthIndicator
@@ -378,6 +435,6 @@ chrome.runtime.onInstalled.addListener(function(details) {
     });
 
     if (details.reason === "install") {
-        chrome.tabs.create({url: "onboarding.html"});
+        chrome.tabs.create({url: chrome.runtime.getURL("onboarding.html")});
     }
 });

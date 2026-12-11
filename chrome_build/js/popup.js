@@ -1,4 +1,15 @@
 $(document).ready(function() {
+    try {
+        $("#extension-version").text("v" + chrome.runtime.getManifest().version);
+    } catch(e) {}
+
+    function listHasDomain(list, domain) {
+        return (list || []).some(function(ex) {
+            var e = String(ex || '').trim().toLowerCase().replace(/^www\./, '').replace(/\.+$/, '');
+            return e && (e === domain || domain.endsWith('.' + e));
+        });
+    }
+
     let activeTabDomain = "";
     let activeTabId = null;
 
@@ -57,15 +68,15 @@ $(document).ready(function() {
 
             // Configure Quick Add/Remove Toggle Button
             if (activeTabDomain) {
-                let mode = result.operatingMode || 'blocklist';
+                let mode = result.operatingMode || 'allowlist';
                 let exclusions = result.exclusions || [];
                 let allowlist = result.allowlist || [];
 
                 let isAlreadyConfigured = false;
                 if (mode === 'blocklist') {
-                    isAlreadyConfigured = exclusions.includes(activeTabDomain);
+                    isAlreadyConfigured = listHasDomain(exclusions, activeTabDomain);
                 } else {
-                    isAlreadyConfigured = allowlist.includes(activeTabDomain);
+                    isAlreadyConfigured = listHasDomain(allowlist, activeTabDomain);
                 }
 
                 $("#quick-add-area").show();
@@ -124,7 +135,7 @@ $(document).ready(function() {
         if (chrome.runtime.openOptionsPage) {
             chrome.runtime.openOptionsPage();
         } else {
-            chrome.tabs.create({url: "dashboard.html"});
+            chrome.tabs.create({url: chrome.runtime.getURL("dashboard.html")});
         }
     });
 });

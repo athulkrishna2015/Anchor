@@ -84,7 +84,7 @@ jobs:
           ls -lh web-ext-artifacts/
 
       - name: Upload signed Firefox XPI
-        if: always()
+        if: github.event_name == 'workflow_dispatch' && inputs.sign == 'true' || startsWith(github.ref, 'refs/tags/')
         uses: actions/upload-artifact@v4
         with:
           name: signed-firefox-${{ github.ref_name }}

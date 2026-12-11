@@ -23,6 +23,77 @@ function removeHideStyle() {
     }
 }
 
+var anchorDomInitialized = false;
+var activeInnerScroller = null;
+var reInterventionTimerId = null;
+var lastReelMediaKey = null;
+var scrollCaptureAttached = false;
+
+function isFirefoxEnv() {
+    return typeof browser !== 'undefined' && browser.runtime && typeof browser.runtime.sendMessage === 'function';
+}
+
+// chrome.runtime.sendMessage uses a callback in Chrome; in Firefox the
+// browser.* promise form is the reliable path (callbacks may never fire
+// while the background event page is waking up). Normalize both here.
+function extSendMessage(message, callback) {
+    var done = false;
+    function finish(response) {
+        if (done) return;
+        done = true;
+        if (callback) callback(response);
+    }
+    try {
+        if (isFirefoxEnv()) {
+            var promise = browser.runtime.sendMessage(message);
+            if (promise && typeof promise.then === 'function') {
+                promise.then(finish, function() { finish(undefined); });
+            } else {
+                finish(undefined);
+            }
+        } else {
+            chrome.runtime.sendMessage(message, function(response) {
+                if (chrome.runtime.lastError) {
+                    console.warn('Anchor: sendMessage failed: ' + chrome.runtime.lastError.message);
+                    finish(undefined);
+                } else {
+                    finish(response);
+                }
+            });
+        }
+    } catch (e) {
+        finish(undefined);
+    }
+}
+
+function getEffectiveScrollTop() {
+    var y = window.scrollY || 0;
+    var d = document.documentElement ? (document.documentElement.scrollTop || 0) : 0;
+    var b = document.body ? (document.body.scrollTop || 0) : 0;
+    y = Math.max(y, d, b);
+    if (activeInnerScroller && activeInnerScroller.isConnected) {
+        y = Math.max(y, activeInnerScroller.scrollTop || 0);
+    }
+    return y;
+}
+
+function getEffectiveScrollHeight() {
+    if (activeInnerScroller && activeInnerScroller.isConnected) {
+        return activeInnerScroller.scrollHeight || 0;
+    }
+    var d = document.documentElement ? (document.documentElement.scrollHeight || 0) : 0;
+    var b = document.body ? (document.body.scrollHeight || 0) : 0;
+    return Math.max(d, b);
+}
+
+function isFormTarget(e) {
+    var t = e && e.target;
+    if (!t) return false;
+    var tag = t.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+    return t.isContentEditable === true;
+}
+
 function runWhenBodyExists(callback) {
     if (document.body) {
         callback();
@@ -58,14 +129,14 @@ var visitedReels = [];
 var pausedSiteMedia = [];
 
 function pauseSiteMedia() {
-    pausedSiteMedia = [];
+    pausedSiteMedia = pausedSiteMedia.filter(function(m) { return m && m.isConnected; });
     var media = document.querySelectorAll('video, audio');
     for (var i = 0; i < media.length; i++) {
         var m = media[i];
         if (!m.paused && !m.ended) {
             try {
                 m.pause();
-                pausedSiteMedia.push(m);
+                if (pausedSiteMedia.indexOf(m) === -1) pausedSiteMedia.push(m);
             } catch (e) {}
         }
     }
@@ -85,13 +156,35 @@ function resumeSiteMedia() {
 }
 
 function checkReelMode() {
-    var url = window.location.href;
-    return url.includes('youtube.com/shorts') || 
-           url.includes('tiktok.com') || 
-           url.includes('instagram.com/reel');
+    var host = (window.location.hostname || '').toLowerCase();
+    var path = window.location.pathname || '';
+    function hostIs(domain) { return host === domain || host.endsWith('.' + domain); }
+    if (hostIs('tiktok.com')) return true;
+    if (hostIs('youtube.com') && path.indexOf('/shorts') === 0) return true;
+    if (hostIs('instagram.com') && (path.indexOf('/reel') === 0 || path.indexOf('/reels') === 0)) return true;
+    return false;
+}
+
+function getReelMediaKey() {
+    // TikTok / Instagram reels often swap the <video> without changing the
+    // URL, so URL polling alone misses swipes. Key on the dominant video.
+    var best = null;
+    var bestScore = -1;
+    var vids = document.querySelectorAll('video');
+    for (var i = 0; i < vids.length; i++) {
+        var v = vids[i];
+        if (!v.currentSrc) continue;
+        var r = v.getBoundingClientRect();
+        var score = (v.paused ? 0 : 1000000) + Math.max(0, r.width * r.height);
+        if (score > bestScore) { bestScore = score; best = v; }
+    }
+    return best ? best.currentSrc : '';
 }
 
 var init = function(){
+
+	if (anchorDomInitialized) return;
+	anchorDomInitialized = true;
 
 	if ('scrollRestoration' in history) {
 		history.scrollRestoration = 'manual';
@@ -114,6 +207,8 @@ var init = function(){
 	depthStart = depthBottomMeters > scrollBufferMeters ? meterToPixel(scrollBufferMeters) : 0;
 
 	// Create elements
+	$(".anchor").remove();
+	$("#anchor-blocker").remove();
 	$("html").append('<div class="anchor"></div>');
 	$(".anchor").append('<div class="creatures"></div>');
 	$(".anchor").append('<div class="sea"></div>');
@@ -138,11 +233,30 @@ var init = function(){
         var $sea = $(".sea");
         var $marker = $(".marker");
 
-        $window.off('scroll').scroll(function(e){
+        if (!scrollCaptureAttached) {
+            scrollCaptureAttached = true;
+            // Capture inner-element scrolling (Reddit/X/Instagram feeds scroll
+            // an inner div, not the window). Scroll events do not bubble, but
+            // a capture listener on window still sees them.
+            window.addEventListener('scroll', function(e) {
+                var t = e.target;
+                if (t && t !== document && t.nodeType === 1 && t.scrollHeight > t.clientHeight) {
+                    activeInnerScroller = t;
+                    if (!isReelMode) $(window).triggerHandler('scroll.anchorSink');
+                }
+            }, {passive: true, capture: true});
+        }
+
+        $window.off('scroll.anchorSink').on('scroll.anchorSink', function(e){
             if (!ticking) {
-                window.requestAnimationFrame(function() {
-                    var s = $window.scrollTop();
-                    var docHeight = document.body.scrollHeight;
+                ticking = true;
+                var ran = false;
+                var runScrollFrame = function() {
+                    if (ran) return;
+                    ran = true;
+                    ticking = false;
+                    var s = getEffectiveScrollTop();
+                    var docHeight = getEffectiveScrollHeight();
 
                     if ($anchor.outerHeight() != docHeight) {
                         $anchor.css({"height": docHeight + "px"});
@@ -158,6 +272,8 @@ var init = function(){
                             // Lock scrolling at rock bottom only if we don't trigger scroll-based re-interventions
                             if (globalSettings && globalSettings.reInterventionEnabled && globalSettings.reInterventionMode === 'scroll') {
                                 // Allow infinite scrolling, color stays deep blue
+                            } else if (activeInnerScroller && activeInnerScroller.isConnected && activeInnerScroller.scrollTop >= depthBottomPixel) {
+                                activeInnerScroller.scrollTop = depthBottomPixel;
                             } else {
                                 $window.scrollTop(depthBottomPixel);
                             }
@@ -169,7 +285,7 @@ var init = function(){
                     if (globalSettings && globalSettings.reInterventionEnabled && globalSettings.reInterventionMode === 'scroll') {
                         let mult = globalSettings.reInterventionScrollMult || 1.0;
                         let threshold = depthBottomPixel * currentScrollLoop * mult;
-                        if (s >= threshold) {
+                        if (s >= threshold && $("#anchor-overlay").length === 0) {
                             currentScrollLoop++;
                             runReIntervention(globalSettings);
                         }
@@ -187,9 +303,12 @@ var init = function(){
                     var m = Math.round(s / 100) / 10;
                     $marker.find("span").text(m + 'm');
 
-                    ticking = false;
-                });
-                ticking = true;
+                };
+                if (window.requestAnimationFrame) window.requestAnimationFrame(runScrollFrame);
+                // Hidden/background tabs throttle or suspend requestAnimationFrame;
+                // without this fallback 'ticking' would stay true forever after
+                // the tab is shown again and the depth meter would freeze.
+                setTimeout(runScrollFrame, 60);
             }
         });
     }
@@ -197,7 +316,8 @@ var init = function(){
     // Block downward scrolling using capture phase when limit is reached
     $("body").append('<div id="anchor-blocker" style="position:fixed;top:0;left:0;width:100%;height:100%;z-index:9999999999;background:transparent;pointer-events:none;"></div>');
     
-    const stopEvent = (e) => { 
+    const stopEvent = (e) => {
+        if (isFormTarget(e)) return;
         let shouldBlock = false;
         if (isReelMode) {
             shouldBlock = reelsWatched >= reelLimit;
@@ -206,7 +326,7 @@ var init = function(){
             if (globalSettings && globalSettings.reInterventionEnabled && globalSettings.reInterventionMode === 'scroll') {
                 shouldBlock = false;
             } else {
-                var s = $(window).scrollTop();
+                var s = getEffectiveScrollTop();
                 shouldBlock = s >= depthBottomPixel;
             }
         }
@@ -272,17 +392,34 @@ var init = function(){
                     visitedReels.push(window.location.href);
                     reelsWatched++;
                 }
+                lastReelMediaKey = getReelMediaKey() || null;
                 updateReelsUI();
             } else if (isReelMode && !wasReelMode) {
-                $(window).off('scroll');
+                $(window).off('scroll.anchorSink');
                 visitedReels = [window.location.href];
                 reelsWatched = 0;
+                lastReelMediaKey = null;
                 updateReelsUI();
             } else if (!isReelMode && wasReelMode) {
                 $(".sea").css({"opacity": 0});
                 $(".marker span").text("0m");
                 visitedReels = [];
+                lastReelMediaKey = null;
                 attachScrollListener();
+            }
+        } else if (isReelMode) {
+            var mediaKey = getReelMediaKey();
+            if (mediaKey) {
+                if (lastReelMediaKey === null) {
+                    lastReelMediaKey = mediaKey;
+                } else if (mediaKey !== lastReelMediaKey) {
+                    lastReelMediaKey = mediaKey;
+                    if (visitedReels.indexOf(mediaKey) === -1) {
+                        visitedReels.push(mediaKey);
+                        reelsWatched++;
+                        updateReelsUI();
+                    }
+                }
             }
         }
     }, 500);
@@ -350,10 +487,14 @@ function loadCreatures(){
 		} else {
 			$(".creatures").append(jelly);
 		}
-		var pos = depthStart + (0.7 * (depthBottomPixel - depthStart));
-		var whale = '<div class="creature--wrapper" style="transform: translate(0, ' + pos + 'px)"><svg class="whale creature" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 392.4 194.84"><defs><style>.cls-1{fill:#dae3ec;}.cls-2{fill:#b5c8d7;}.cls-3{fill:#e6eef2;}</style></defs><title>Whale_1</title><g id="Layer_2" data-name="Layer 2"><g id="Layer_1-2" data-name="Layer 1"><polygon class="cls-1" points="285.05 153.09 158.05 194.09 75.05 173.09 16.05 135.09 0 95.62 285.05 153.09"/><polygon class="cls-2" points="392.4 51.97 368.55 59.92 343.17 55.34 285.05 153.09 0 95.62 58.54 53.2 338.66 53.48 337.06 26.9 350.82 0 356.02 39.44 392.4 51.97"/><polygon class="cls-3" points="286.06 153.84 159.06 194.84 76.06 173.84 17.06 135.84 1.01 96.37 286.06 153.84"/></g></g></svg></div>';
-		$(".creatures").append(whale);
+
+
 	}
+
+	var whalePos = depthStart + (0.7 * (depthBottomPixel - depthStart));
+	var whale = '<div class="creature--wrapper" style="transform: translate(0, ' + whalePos + 'px)"><svg class="whale creature" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 392.4 194.84"><defs><style>.cls-1{fill:#dae3ec;}.cls-2{fill:#b5c8d7;}.cls-3{fill:#e6eef2;}</style></defs><title>Whale_1</title><g id="Layer_2" data-name="Layer 2"><g id="Layer_1-2" data-name="Layer 1"><polygon class="cls-1" points="285.05 153.09 158.05 194.09 75.05 173.09 16.05 135.09 0 95.62 285.05 153.09"/><polygon class="cls-2" points="392.4 51.97 368.55 59.92 343.17 55.34 285.05 153.09 0 95.62 58.54 53.2 338.66 53.48 337.06 26.9 350.82 0 356.02 39.44 392.4 51.97"/><polygon class="cls-3" points="286.06 153.84 159.06 194.84 76.06 173.84 17.06 135.84 1.01 96.37 286.06 153.84"/></g></g></svg></div>';
+	$(".creatures").append(whale);
+
 }
 
 function runAnchorIntervention(settings, onComplete) {
@@ -394,7 +535,7 @@ function runAnchorIntervention(settings, onComplete) {
             </div>
         `);
         
-        chrome.runtime.sendMessage({type: "fetchFavicon", domain: siteName}, function(response) {
+        extSendMessage({type: "fetchFavicon", domain: siteName}, function(response) {
             if (response && response.dataUrl) {
                 let img = $(`<img class="anchor-favicon" src="${response.dataUrl}" style="width:48px; height:48px; border-radius:10px; margin:0 auto 24px auto; box-shadow:0 4px 12px rgba(0,0,0,0.25); display:block;" />`);
                 $(`#${uniqueId}`).replaceWith(img);
@@ -403,7 +544,7 @@ function runAnchorIntervention(settings, onComplete) {
     }
 
     function logAttempt(action, callback) {
-        chrome.runtime.sendMessage({type: "logAttempt", action: action}, function(response) {
+        extSendMessage({type: "logAttempt", action: action}, function(response) {
             if (callback) callback();
         });
     }
@@ -411,15 +552,18 @@ function runAnchorIntervention(settings, onComplete) {
     function handleCancel() {
         logAttempt('saved');
         if (closeTabOnLeave) {
-            chrome.runtime.sendMessage({type: "closeTab"});
+            extSendMessage({type: "closeTab"});
         } else {
             if (document.referrer) {
                 window.location.href = document.referrer;
             } else {
+                var hrefBeforeBack = window.location.href;
                 history.back();
                 setTimeout(function() {
-                    window.location.href = "https://www.google.com";
-                }, 500);
+                    if (window.location.href === hrefBeforeBack) {
+                        window.location.href = "https://www.google.com";
+                    }
+                }, 800);
             }
         }
     }
@@ -429,7 +573,7 @@ function runAnchorIntervention(settings, onComplete) {
             showCooldownDecisionScreen();
         } else {
             logAttempt('opened');
-            chrome.runtime.sendMessage({type: "bypassSuccess"}, function(response) {
+            extSendMessage({type: "bypassSuccess"}, function(response) {
                 if (usesBodyLock) $("body").removeClass("anchor-active");
                 overlay.css("opacity", "0");
                 setTimeout(function() {
@@ -527,7 +671,7 @@ function runAnchorIntervention(settings, onComplete) {
             settings.anchorBypassTime = selectedMins;
             settings.reInterventionInterval = selectedMins;
             
-            chrome.runtime.sendMessage({
+            extSendMessage({
                 type: "bypassSuccessCustom", 
                 durationMinutes: selectedMins
             }, function(response) {
@@ -555,12 +699,13 @@ function runAnchorIntervention(settings, onComplete) {
 
         cancelBtn.click(handleCancel);
         proceedBtn.click(handleProceed);
+        if (proceedBtn[0]) proceedBtn[0].focus();
     }
 
     prependFavicon();
 
-    if (type === 'basicBreath') {
-        // Full screen typography layout for breathing
+    function runBreathCycle(showStats) {
+        var bubbleMargin = showStats ? '30px' : '50px';
         wrapper.css({
             "background": "transparent",
             "border": "none",
@@ -568,8 +713,10 @@ function runAnchorIntervention(settings, onComplete) {
             "backdrop-filter": "none"
         });
 
-        let instructionText = $(`<h1 style="font-size:24px; font-weight:600; color:#cbd5e1; font-family:'Outfit', sans-serif; text-align:center; margin-bottom: 20px;">${phrase}</h1>`);
-        wrapper.append(instructionText);
+        if (showStats) {
+            let instructionText = $('<h1 style="font-size:24px; font-weight:600; color:#cbd5e1; font-family:\'Outfit\', sans-serif; text-align:center; margin-bottom: 20px;"></h1>').text(phrase);
+            wrapper.append(instructionText);
+        }
 
         let secondsLeft = duration;
         let elapsed = 0;
@@ -580,21 +727,23 @@ function runAnchorIntervention(settings, onComplete) {
         let isTabActive = !document.hidden && document.hasFocus();
 
         let bubble = $(`
-            <div class="breath-bubble" style="width: 140px; height: 140px; border-radius: 50%; background: radial-gradient(circle, rgba(99, 102, 241, 0.1) 0%, rgba(6, 182, 212, 0.4) 100%); border: 2px solid rgba(6, 182, 212, 0.6); box-shadow: 0 0 30px rgba(6, 182, 212, 0.3); display: flex; flex-direction: column; align-items: center; justify-content: center; margin: 30px auto; transition: transform 3.8s ease-in-out, box-shadow 3.8s ease-in-out, background 3.8s ease-in-out; transform: scale(0.9); pointer-events: none;">
+            <div class="breath-bubble" style="width: 140px; height: 140px; border-radius: 50%; background: radial-gradient(circle, rgba(99, 102, 241, 0.1) 0%, rgba(6, 182, 212, 0.4) 100%); border: 2px solid rgba(6, 182, 212, 0.6); box-shadow: 0 0 30px rgba(6, 182, 212, 0.3); display: flex; flex-direction: column; align-items: center; justify-content: center; margin: ${bubbleMargin} auto; transition: transform 3.8s ease-in-out, box-shadow 3.8s ease-in-out, background 3.8s ease-in-out; transform: scale(0.9); pointer-events: none;">
                 <span class="breath-action" style="font-size: 20px; font-weight: 700; color: #ffffff; text-shadow: 0 1px 4px rgba(0,0,0,0.5);">Breathe</span>
                 <span class="breath-timer" style="font-size: 14px; font-weight: 500; color: rgba(255, 255, 255, 0.6); margin-top: 4px; display: block;">${secondsLeft}s left</span>
             </div>
         `);
         wrapper.append(bubble);
         
-        let statsLabel = $('<div style="font-size: 14px; color: #71717a; text-align:center; margin-top:20px;">Loading stats...</div>');
-        wrapper.append(statsLabel);
+        if (showStats) {
+            let statsLabel = $('<div style="font-size: 14px; color: #71717a; text-align:center; margin-top:20px;">Loading stats...</div>');
+            wrapper.append(statsLabel);
 
-        let count = settings.attemptsCount24h || 0;
-        if (count > 0) {
-            statsLabel.text(`Attempts to open ${siteName} in last 24h: ${count}`);
-        } else {
-            statsLabel.text(`First attempt to open ${siteName} today`);
+            let count = settings.attemptsCount24h || 0;
+            if (count > 0) {
+                statsLabel.text(`Attempts to open ${siteName} in last 24h: ${count}`);
+            } else {
+                statsLabel.text(`First attempt to open ${siteName} today`);
+            }
         }
         
         function updateBreathCycle() {
@@ -637,6 +786,11 @@ function runAnchorIntervention(settings, onComplete) {
         function startTicking() {
             clearInterval(timerId);
             timerId = setInterval(function() {
+                if (!bubble[0] || !document.contains(bubble[0])) {
+                    clearInterval(timerId);
+                    cleanupListeners();
+                    return;
+                }
                 elapsed++;
                 secondsLeft--;
                 if (secondsLeft <= 0) {
@@ -656,7 +810,9 @@ function runAnchorIntervention(settings, onComplete) {
             }, 1000);
         }
 
+        var pendingGainId = null;
         function handleFocusLost() {
+            if (pendingGainId) { clearTimeout(pendingGainId); pendingGainId = null; }
             if (!isTabActive) return; // already paused — ignore double-fires
             isTabActive = false;
             clearInterval(timerId);
@@ -676,7 +832,8 @@ function runAnchorIntervention(settings, onComplete) {
                 handleFocusLost();
             } else {
                 // Small delay so document.hasFocus() has time to settle on mobile
-                setTimeout(handleFocusGained, 150);
+                if (pendingGainId) clearTimeout(pendingGainId);
+                pendingGainId = setTimeout(function() { pendingGainId = null; handleFocusGained(); }, 150);
             }
         }
 
@@ -693,128 +850,12 @@ function runAnchorIntervention(settings, onComplete) {
         bubble.find(".breath-action").text("Inhale");
         setTimeout(updateBreathCycle, 150);
         startTicking();
+    }
 
+    if (type === 'basicBreath') {
+        runBreathCycle(true);
     } else if (type === 'minimalBreath') {
-        wrapper.css({
-            "background": "transparent",
-            "border": "none",
-            "box-shadow": "none",
-            "backdrop-filter": "none"
-        });
-
-        let secondsLeft = duration;
-        let elapsed = 0;
-        let timerId;
-        // Event-driven focus tracking — more reliable than polling document.hasFocus()
-        // on mobile/touch devices where hasFocus() can return false for 100-500ms after
-        // the tab becomes active again.
-        let isTabActive = !document.hidden && document.hasFocus();
-
-        let bubble = $(`
-            <div class="breath-bubble" style="width: 140px; height: 140px; border-radius: 50%; background: radial-gradient(circle, rgba(99, 102, 241, 0.1) 0%, rgba(6, 182, 212, 0.4) 100%); border: 2px solid rgba(6, 182, 212, 0.6); box-shadow: 0 0 30px rgba(6, 182, 212, 0.3); display: flex; flex-direction: column; align-items: center; justify-content: center; margin: 50px auto; transition: transform 3.8s ease-in-out, box-shadow 3.8s ease-in-out, background 3.8s ease-in-out; transform: scale(0.9); pointer-events: none;">
-                <span class="breath-action" style="font-size: 20px; font-weight: 700; color: #ffffff; text-shadow: 0 1px 4px rgba(0,0,0,0.5);">Breathe</span>
-                <span class="breath-timer" style="font-size: 14px; font-weight: 500; color: rgba(255, 255, 255, 0.6); margin-top: 4px; display: block;">${secondsLeft}s left</span>
-            </div>
-        `);
-        wrapper.append(bubble);
-        
-        function updateBreathCycle() {
-            let phase = elapsed % 8;
-            if (phase < 4) {
-                if (phase === 0 || bubble.find(".breath-action").text().indexOf("Inhale") === -1) {
-                    bubble.css({
-                        "transform": "scale(1.35)",
-                        "box-shadow": "0 0 45px rgba(6, 182, 212, 0.6)",
-                        "background": "radial-gradient(circle, rgba(6, 182, 212, 0.2) 0%, rgba(6, 182, 212, 0.6) 100%)"
-                    });
-                }
-                bubble.find(".breath-action").text("Inhale");
-            } else {
-                if (phase === 4 || bubble.find(".breath-action").text().indexOf("Exhale") === -1) {
-                    bubble.css({
-                        "transform": "scale(0.9)",
-                        "box-shadow": "0 0 15px rgba(6, 182, 212, 0.1)",
-                        "background": "radial-gradient(circle, rgba(99, 102, 241, 0.05) 0%, rgba(99, 102, 241, 0.25) 100%)"
-                    });
-                }
-                bubble.find(".breath-action").text("Exhale");
-            }
-        }
-
-        function doReset() {
-            elapsed = 0;
-            secondsLeft = duration;
-            bubble.find(".breath-timer").text(`${secondsLeft}s left`);
-            bubble.find(".breath-action").text("Inhale");
-            bubble.css({
-                "transform": "scale(0.9)",
-                "box-shadow": "0 0 30px rgba(6, 182, 212, 0.3)",
-                "background": "radial-gradient(circle, rgba(99, 102, 241, 0.1) 0%, rgba(6, 182, 212, 0.4) 100%)"
-            });
-            if (bubble[0]) { bubble[0].offsetHeight; }
-            setTimeout(updateBreathCycle, 150);
-        }
-
-        function startTicking() {
-            clearInterval(timerId);
-            timerId = setInterval(function() {
-                elapsed++;
-                secondsLeft--;
-                if (secondsLeft <= 0) {
-                    clearInterval(timerId);
-                    cleanupListeners();
-                    wrapper.css({
-                        "background": "#18181b",
-                        "border": "1px solid #27272a",
-                        "box-shadow": "0 10px 30px rgba(0, 0, 0, 0.5)",
-                        "padding": "32px 24px"
-                    });
-                    showDecisionScreen();
-                } else {
-                    bubble.find(".breath-timer").text(`${secondsLeft}s left`);
-                    updateBreathCycle();
-                }
-            }, 1000);
-        }
-
-        function handleFocusLost() {
-            if (!isTabActive) return; // already paused — ignore double-fires
-            isTabActive = false;
-            clearInterval(timerId);
-            doReset();
-        }
-
-        function handleFocusGained() {
-            if (isTabActive) return; // already running
-            if (document.hidden) return; // visibility hasn't resolved yet
-            isTabActive = true;
-            doReset(); // fresh start so the user sees a clean timer
-            startTicking();
-        }
-
-        function handleVisibilityChange() {
-            if (document.hidden) {
-                handleFocusLost();
-            } else {
-                // Small delay so document.hasFocus() has time to settle on mobile
-                setTimeout(handleFocusGained, 150);
-            }
-        }
-
-        window.addEventListener('blur', handleFocusLost);
-        window.addEventListener('focus', handleFocusGained);
-        document.addEventListener('visibilitychange', handleVisibilityChange);
-
-        function cleanupListeners() {
-            window.removeEventListener('blur', handleFocusLost);
-            window.removeEventListener('focus', handleFocusGained);
-            document.removeEventListener('visibilitychange', handleVisibilityChange);
-        }
-        
-        bubble.find(".breath-action").text("Inhale");
-        setTimeout(updateBreathCycle, 150);
-        startTicking();
-
+        runBreathCycle(false);
     } else if (type === 'typeRandomText') {
         wrapper.append('<div class="anchor-title">Solve the math problem to unlock</div>');
         wrapper.append('<div class="anchor-subtitle">Focus your attention by typing the correct answer below:</div>');
@@ -840,6 +881,7 @@ function runAnchorIntervention(settings, onComplete) {
         cancelBtn.click(handleCancel);
         proceedBtn.click(handleProceed);
 
+        mathInput.focus();
         mathInput.on('input', function() {
             let val = $(this).val();
             
@@ -962,13 +1004,22 @@ function runAnchorIntervention(settings, onComplete) {
 }
 
 function runReIntervention(settings) {
+    if ($("#anchor-overlay").length > 0) return;
     // Pure overlay: leave the page, its scroll position and its video alone.
     // Only pause media while the check-in is visible; never re-init the sink.
     pauseSiteMedia();
     $("#anchor-overlay").remove();
 
-    var blockScroll = function(e) { e.preventDefault(); e.stopPropagation(); };
+    var inOverlay = function(e) {
+        var t = e.target;
+        return !!(t && t.closest && t.closest('#anchor-overlay'));
+    };
+    var blockScroll = function(e) {
+        if (inOverlay(e)) return;
+        e.preventDefault(); e.stopPropagation();
+    };
     var blockKeys = function(e) {
+        if (inOverlay(e)) return;
         if (["ArrowDown","Space","PageDown","PageUp","ArrowUp","Home","End"].indexOf(e.code) > -1) {
             e.preventDefault();
             e.stopPropagation();
@@ -1001,7 +1052,7 @@ function runReIntervention(settings) {
         </div>
     `);
     
-    chrome.runtime.sendMessage({type: "fetchFavicon", domain: siteName}, function(response) {
+    extSendMessage({type: "fetchFavicon", domain: siteName}, function(response) {
         if (response && response.dataUrl) {
             let img = $(`<img class="anchor-favicon" src="${response.dataUrl}" style="width:48px; height:48px; border-radius:10px; margin:0 auto 24px auto; box-shadow:0 4px 12px rgba(0,0,0,0.25); display:block;" />`);
             $(`#${uniqueId}`).replaceWith(img);
@@ -1014,8 +1065,23 @@ function runReIntervention(settings) {
     // can clamp or jump the scroll position of the underlying page.
 
     function handleCancel() {
-        chrome.runtime.sendMessage({type: "logAttempt", action: "saved"}, function() {
-            chrome.runtime.sendMessage({type: "closeTab"});
+        extSendMessage({type: "logAttempt", action: "saved"}, function() {
+            if (settings.closeTabOnLeave === false) {
+                unblockPage();
+                if (document.referrer) {
+                    window.location.href = document.referrer;
+                } else {
+                    var hrefBeforeBack = window.location.href;
+                    history.back();
+                    setTimeout(function() {
+                        if (window.location.href === hrefBeforeBack) {
+                            window.location.href = "https://www.google.com";
+                        }
+                    }, 800);
+                }
+            } else {
+                extSendMessage({type: "closeTab"});
+            }
         });
     }
 
@@ -1065,10 +1131,17 @@ function runReIntervention(settings) {
 }
 
 function startReInterventionTimer(settings) {
+    if (reInterventionTimerId) {
+        clearTimeout(reInterventionTimerId);
+        reInterventionTimerId = null;
+    }
     if (settings.reInterventionEnabled && settings.reInterventionMode === 'time') {
-        let intervalMs = settings.reInterventionInterval * 60 * 1000;
-        setTimeout(function() {
-            if ($("body").length > 0 && !$("body").hasClass("anchor-active")) {
+        let mins = parseFloat(settings.reInterventionInterval);
+        if (!Number.isFinite(mins) || mins <= 0) mins = 10;
+        let intervalMs = mins * 60 * 1000;
+        reInterventionTimerId = setTimeout(function() {
+            reInterventionTimerId = null;
+            if ($("body").length > 0 && $("#anchor-overlay").length === 0) {
                 runReIntervention(settings);
             }
         }, intervalMs);
@@ -1104,20 +1177,13 @@ function requestStatusWithRetry(retriesLeft, navType) {
         return;
     }
 
-    console.log("Anchor: Sending status request. URL:", currentUrl, "Retries left:", retriesLeft);
-    chrome.runtime.sendMessage({
+    extSendMessage({
         type: "status",
         url: currentUrl,
         navigationType: navType
     }, function(response) {
-        // In Firefox MV3 the service worker can silently return undefined with no
-        // lastError while it is still waking up — retry in that case too.
-        if (chrome.runtime.lastError || response === undefined) {
-            if (chrome.runtime.lastError) {
-                console.warn("Anchor: status check error:", chrome.runtime.lastError.message);
-            } else {
-                console.warn("Anchor: status response was undefined (service worker starting). Retrying...");
-            }
+        // Undefined means the background worker was unreachable/waking up — retry.
+        if (response === undefined) {
             if (retriesLeft > 0) {
                 setTimeout(function() {
                     requestStatusWithRetry(retriesLeft - 1, navType);
@@ -1129,7 +1195,6 @@ function requestStatusWithRetry(retriesLeft, navType) {
             return;
         }
 
-        console.log("Anchor: Status response received:", response);
         if (response && response.status == 1) {
             globalSettings = response;
             if (response.customDepth) depthBottomMeters = response.customDepth;
@@ -1137,19 +1202,17 @@ function requestStatusWithRetry(retriesLeft, navType) {
             if (response.reelLimit) reelLimit = response.reelLimit;
             if (response.scrollBuffer !== undefined) scrollBufferMeters = response.scrollBuffer;
             if (response.reelBuffer !== undefined) reelBuffer = response.reelBuffer;
-            
+
             // If this page is not a blocked target website, do absolutely nothing
             if (!response.isTarget) {
-                console.log("Anchor: Page is not a targeted block domain. Showing page.");
                 removeHideStyle();
                 return;
             }
-            
+
             let anchorEnabled = response.anchorEnabled;
             let sinkingEnabled = response.sinkingEnabled !== false;
-            
+
             runWhenBodyExists(function() {
-                console.log("Anchor: Body exists, checking exclusion. isExcluded:", response.isExcluded, "anchorEnabled:", anchorEnabled);
                 if (!response.isExcluded && anchorEnabled) {
                     runAnchorIntervention(response, function() {
                         if (sinkingEnabled) init();
@@ -1160,13 +1223,9 @@ function requestStatusWithRetry(retriesLeft, navType) {
                     startReInterventionTimer(response);
                     removeHideStyle();
                 } else {
-                    console.log("Anchor: Page is excluded (cooldown or schedule). Showing page.");
                     removeHideStyle();
                 }
             });
-        } else {
-            console.log("Anchor: Extension is disabled or invalid response status. Showing page.");
-            removeHideStyle();
         }
     });
 }

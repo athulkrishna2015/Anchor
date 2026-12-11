@@ -77,4 +77,10 @@ Firefox automatically clips range input thumbs (`::-moz-range-thumb`) if the con
 To keep the surface at `scrollTop = 0` completely clean, sea creatures start at `depthStart + window.innerHeight * 1.1`. This keeps them below the bottom fold when the page is opened, ensuring they only float up once active diving begins.
 
 ### 4. Timed Visit Slider and Re-Intervention Defaults
-The timed visit slider and re-intervention loop are enabled by default for all blocked websites. The Customize tab does not expose global toggles for these controls. `background.js` always reports `anchorBypassMode: "cooldown"` and defaults `reInterventionEnabled` to true, while `content.js` uses `reInterventionInterval` as the slider maximum.
+The timed visit slider and re-intervention loop are enabled by default for all blocked websites. The Customize tab does not expose global toggles for these controls. `background.js` defaults `anchorBypassMode` to `"cooldown"` when unset (existing stored values such as `"once"` are respected), defaults `reInterventionEnabled` to true, and `content.js` uses `reInterventionInterval` as the slider maximum. Dashboard saves no longer overwrite `anchorBypassMode`/`reInterventionEnabled`.
+
+### 5. Cross-Browser Messaging & Background Lifetime
+Content scripts must not call `chrome.runtime.sendMessage` with callbacks directly: Chrome uses callbacks, Firefox prefers the `browser.*` promise API (callbacks may never fire while the event page wakes). Use `extSendMessage(message, callback)` in `content.js`. Per-tab bypasses are mirrored to `storage.local` (`anchor_bypassed_tabs`, tabId → expiry) because MV3 background workers/pages are killed after idle periods and in-memory state is lost.
+
+### 6. Inner-Scroller Feeds
+Many feeds (Reddit, X, Instagram) scroll an inner container, not the window. `content.js` listens with a capture-phase scroll listener, tracks the active inner scroller (`activeInnerScroller`), and drives the depth meter from the effective (max) scroll position. Always namespace Anchor's jQuery scroll handler (`scroll.anchorSink`) — never `$(window).off('scroll')`, which would remove the host site's own handlers.

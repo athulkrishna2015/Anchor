@@ -37,6 +37,11 @@ document.addEventListener("DOMContentLoaded", function() {
         if (domain.startsWith("http://")) domain = domain.substring(7);
         if (domain.startsWith("https://")) domain = domain.substring(8);
         if (domain.startsWith("www.")) domain = domain.substring(4);
+        domain = domain.split('/')[0].split('?')[0].split('#')[0].split(':')[0].replace(/\.+$/, '');
+        if (domain && !/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(domain)) {
+            domainInput.value = "";
+            return;
+        }
         
         if (domain && !domains.includes(domain)) {
             domains.push(domain);
@@ -157,7 +162,7 @@ document.addEventListener("DOMContentLoaded", function() {
 
         chrome.storage.local.set(storageData, function() {
             // Open Dashboard / Options Page
-            chrome.tabs.create({url: "dashboard.html"}, function() {
+            chrome.tabs.create({url: chrome.runtime.getURL("dashboard.html")}, function() {
                 window.close(); // Close onboarding tab
             });
         });

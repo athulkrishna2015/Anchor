@@ -2,6 +2,45 @@
 
 All notable changes to the Anchor extension will be documented in this file.
 
+## [2.2.4] - Unreleased
+
+### Fixed
+- **Cross-browser messaging**: content scripts now use a single `extSendMessage` helper (Chrome callback API / Firefox `browser.*` promise API) instead of raw `chrome.runtime.sendMessage` callbacks.
+- **Tab bypasses survive background restarts**: per-tab bypasses are mirrored to storage with expiries, so a service-worker restart no longer re-intervenes mid-cooldown or forgets `once`-mode bypasses. `once` mode no longer writes a domain cooldown.
+- **Stats logging**: attempts are logged through a serialized queue (concurrent tabs no longer lose increments), actions are validated, and the log is pruned (>1 year / >10k entries) so it cannot grow past the storage quota.
+- **Inner-scroller sites**: sinking/depth now also tracks scrolling inside inner feed containers (Reddit/X/Instagram-style feeds), not just window scroll; the site's own scroll handlers are no longer removed (namespaced handler).
+- **Hidden-tab depth freeze**: scroll frames fall back to a timer when `requestAnimationFrame` is suspended in background tabs.
+- **Duplicate DOM/listeners**: `init()` is now idempotent (no duplicate `.anchor`, `#anchor-blocker`, intervals, or wheel/touch/key listeners), sea creatures add a single whale instead of one per fish, and re-intervention timers/blockers cannot stack or fire over an existing overlay.
+- **Form fighting**: rock-bottom and re-intervention scroll/key blockers no longer swallow Space/arrows while typing in page or overlay inputs.
+- **Schedule handling**: malformed schedule times fall back safely, and when no weekdays are stored the schedule now applies to all days instead of silently assuming Mon–Fri.
+- **NaN settings**: numeric settings (depth, buffers, durations, multipliers) are clamped/validated in the background, popup/dashboard saves, and the timed slider, so an empty or invalid field can no longer poison depth math with `NaN`.
+- **Domain matching**: domains are normalized consistently (protocol/`www.` removal, case) in the background, dashboard, popup, and onboarding, so entries like `WWW.YouTube.com` or `https://youtube.com/feed` match correctly; invalid domains are rejected.
+- **Reel counting**: TikTok/Instagram swipes that don't change the URL are now counted by dominant-video changes; reel-mode detection uses proper host/path matching (including `instagram.com/reels`).
+- **Cancel navigation race**: "close this tab" with `closeTabOnLeave` off no longer redirects to Google if Back navigation succeeded.
+- **Release safety**: `--sign` now fails hard without AMO credentials and a signed release refuses to publish an unsigned XPI.
+- **Version label**: popup and dashboard header now show the running extension version (`vX.Y.Z`).
+
+### Changed
+- Upgraded bundled jQuery 3.2.1 → 3.7.1 (minified) and removed remote Google Fonts links (blocked by MV3 CSP anyway; system font stack fallback remains).
+- Added `host_permissions` for the Google favicon service and a manifest `description`.
+- Removed dead stub files (`content.js`/`background.js`/`popup.js`/`options.*`/`vendor.js` placeholders) from the package.
+- Deduplicated the classic/minimal breathing interventions into one helper; stats log pruning is capped as noted above.
+
+## [2.2.3] - 2026-11-28
+
+### Fixed
+- Re-intervention is a pure overlay: no scroll-to-top, no sink re-init, no body scroll lock; site media is paused during the check-in and resumed afterward without restarting.
+
+## [2.2.2] - 2026-11-28
+
+### Fixed
+- Scroll depth is preserved after timed re-intervention check-ins (initial restore-based implementation, superseded by 2.2.3).
+
+## [2.2.1] - 2026-11-28
+
+### Changed
+- Reverted experimental commits back to the known-good 2.1.7 baseline and re-uploaded to AMO under a new version number.
+
 ## [2.1.7] - 2026-10-04
 
 ### Changed

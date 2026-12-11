@@ -1,7 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Anchor",
-  "version": "2.2.3",
+  "version": "2.2.4",
+  "description": "Mindful pause + deep-sea sinking blocker for distracting sites, Reels/Shorts/TikTok.",
   "icons": {
     "128": "icon.png"
   },
@@ -11,7 +12,7 @@
         "<all_urls>"
       ],
       "js": [
-        "jquery-3.2.1.js",
+        "jquery-3.7.1.min.js",
         "js/content.js"
       ],
       "css": [
@@ -24,6 +25,9 @@
     "activeTab",
     "storage",
     "tabs"
+  ],
+  "host_permissions": [
+    "https://www.google.com/s2/favicons*"
   ],
   "action": {
     "default_popup": "popup.html"

@@ -175,6 +175,7 @@ html.anchor-at-bottom *:not(.anchor):not(.anchor *):not(#anchor-overlay):not(#an
     left: 0;
     width: 100vw;
     height: 100vh;
+    height: 100dvh;
     background: radial-gradient(circle at center, #27272a 0%, #09090b 100%); /* zinc slate radial */
     z-index: 2147483647 !important;
     display: flex;

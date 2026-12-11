@@ -17,7 +17,7 @@ Install on firefox: https://addons.mozilla.org/en-US/firefox/addon/anchor-scroll
 
 ### 1. Sinking Scroll & Reel Blocker
 *   **Virtual Sinking:** Watch the screen turn deep blue as you scroll past your buffer zone. A depth marker counts your meters until you hit rock bottom and scrolling blocks.
-*   **Short-Form Video Blocker (Reels, Shorts, TikTok):** Automatically detects and tracks swiping on **YouTube Shorts** (`/shorts/`), **Instagram Reels** (`/reels/` or `/reel/`), and **TikTok** (`tiktok.com`). Swiping to a new video increases your watched count and moves the depth meter down. Once you hit your configured limit, downward swiping/scrolling is fully blocked (via mouse wheel, keys, and touchscreen gestures), but you can still swipe back up to previously watched content.
+*   **Short-Form Video Blocker (Reels, Shorts, TikTok):** Automatically detects and tracks swiping on **YouTube Shorts** (`/shorts/`), **Instagram Reels** (`/reels/` or `/reel/`), and **TikTok** (`tiktok.com`). Swiping to a new video increases your watched count and moves the depth meter down. Once you hit your configured limit, downward swiping/scrolling is fully blocked (via mouse wheel, keys, and touchscreen gestures), but you can still swipe back up to previously watched content. On TikTok/Instagram, where swiping may not change the URL, a change of the dominant playing video also counts as a new reel. On feeds that scroll an inner container instead of the window (Reddit, X, Instagram), the depth meter follows the inner scroller.
 *   **Performance Profiles:** Toggle animation density (High, Low, or None) to save CPU/battery.
 
 ### 2. Mindful Interventions
