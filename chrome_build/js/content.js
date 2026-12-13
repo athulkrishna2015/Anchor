@@ -228,7 +228,10 @@ function getReelMediaKey() {
         var v = vids[i];
         if (!v.currentSrc) continue;
         var r = v.getBoundingClientRect();
-        var score = (v.paused ? 0 : 1000000) + Math.max(0, r.width * r.height);
+        // A playing video must always win over larger paused preloads
+        // (TikTok keeps the next video at full size; its area alone can
+        // exceed a smaller playing element plus the old bonus).
+        var score = (v.paused ? 0 : 10000000) + Math.max(0, r.width * r.height);
         if (score > bestScore) { bestScore = score; best = v; }
     }
     return best ? best.currentSrc : '';
