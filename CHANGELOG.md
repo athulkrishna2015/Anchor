@@ -2,7 +2,7 @@
 
 All notable changes to the Anchor extension will be documented in this file.
 
-## [3.0.2] - Unreleased
+## [4.0.0] - 2026-12-14
 
 ### Fixed
 - Reel counting on TikTok: the dominant-video picker now always prefers the playing video over larger paused preloads, which previously froze the depth meter at 0m on TikTok's feed.
