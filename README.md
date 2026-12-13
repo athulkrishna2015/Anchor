@@ -27,6 +27,7 @@ Anchor intercepts your access immediately upon visiting target websites and prom
 *   **Type Random Text / Math Puzzles:** Focus-deflecting friction tasks that force you to type verification codes or solve math equations. If a mistake is made, it instantly resets and generates a new puzzle.
 *   **Healthy Alternatives:** Reminds you to read, stretch, or walk, with a delay timer if you choose to proceed.
 *   **State Your Intention:** Forces you to checklist why you are opening the site, giving warning prompts for mindless browsing.
+*   **Future Self Letter:** A letter from you in one year, holding today's visit count up against a year of traded evenings.
 
 ### 3. SPA Dashboard & Domain-Specific Overrides
 A top navigation SPA dashboard (`dashboard.html`) managing everything:
@@ -35,7 +36,7 @@ A top navigation SPA dashboard (`dashboard.html`) managing everything:
 *   **Domain Details View:** Click any site in the breakdown to view its specific attempts history and toggle **app-specific settings** (such as customizing breathing duration, re-intervention timing, and sinking/reel blocker behavior).
 
 ### 4. Timed Visit Slider
-*   Completing an intervention opens a full-screen time selector by default. Slide to select exactly how long you need the site, up to the configured re-intervention timer maximum, and Anchor will check back in after that period.
+*   Completing an intervention opens a full-screen time selector by default. Slide to select exactly how long you need the site, up to the configured re-intervention timer maximum, and Anchor will check back in after that period. The slider shows what those minutes trade away (book pages, walk metres, words learned), counts today's visits, and — on devices with a vibration motor — buzzes once per minute moved, so heavier choices literally feel heavier. Per site, the check-in intervention itself can be chosen separately (e.g. solve a math problem at every check-in). Repeat visits today earn longer pauses and streak reminders, the "mindless scrolling" intention answer must solve an equation to proceed (genuine reasons like work or messaging pass straight through), and hitting rock bottom calls out that the feed has nothing new. Genuine use is always one honest check-in away — the friction targets mindless opening, not intentional use.
 
 ### 5. Hourglass Re-Intervention Loops
 *   Break infinite scroll loops with automatic re-intervention check-ins, enabled by default for all blocked sites. Anchor uses the timed visit slider duration for the active visit, capped by the configured re-intervention timer, then shows an animated **hourglass SVG screen**. Choose to close the tab or undergo another mindful pause.

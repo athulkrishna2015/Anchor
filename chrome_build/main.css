@@ -51,16 +51,16 @@
 }
 
 .anchor .fish{
-    animation-name: swim;
+    animation-name: anchor-swim;
 }
 
 .anchor .fish2{
-    animation-name: swim2;
+    animation-name: anchor-swim2;
 }
 
 .anchor .jelly{
     left: 0;
-    animation-name: jelly;
+    animation-name: anchor-jelly;
     animation-timing-function: ease-in-out;
 }
 
@@ -71,7 +71,7 @@
 .anchor .whale{
     width: 60vw;
     left: -60vw;
-    animation-name: swimwhale;
+    animation-name: anchor-swimwhale;
     animation-duration: 18s;
 }
 
@@ -139,28 +139,56 @@ body.anchor-at-bottom {
     overflow: hidden !important;
 }
 
+/* Shown only at the moment the user tries to scroll past rock bottom */
+#anchor-bottom-note {
+    position: fixed;
+    left: 50%;
+    bottom: 18px;
+    transform: translateX(-50%);
+    z-index: 1000000002;
+    background: rgba(9, 9, 11, 0.92);
+    color: #facc15;
+    border: 1px solid #3f3f46;
+    border-radius: 9999px;
+    padding: 10px 18px;
+    font-family: 'Outfit', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 1.4;
+    text-align: center;
+    max-width: 92vw;
+    box-sizing: border-box;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s ease;
+}
+
+html.anchor-at-bottom #anchor-bottom-note {
+    opacity: 1;
+}
+
 html.anchor-at-bottom,
 body.anchor-at-bottom,
 html.anchor-at-bottom *:not(.anchor):not(.anchor *):not(#anchor-overlay):not(#anchor-overlay *) {
     touch-action: pan-down !important;
 }
 
-@keyframes swim {
+@keyframes anchor-swim {
   from {transform: translate(120vw,0%);}
   to {transform: translate(0vw, 0%);}
 }
 
-@keyframes swim2 {
+@keyframes anchor-swim2 {
   from {transform: translate(0vw, 0%) rotateY(180deg);}
   to {transform: translate(120vw, 0%) rotateY(180deg);}
 }
 
-@keyframes swimwhale {
+@keyframes anchor-swimwhale {
   from {transform: translate(0vw, 0%) rotateY(180deg);}
   to {transform: translate(180vw, 0%) rotateY(180deg);}
 }
 
-@keyframes jelly {
+@keyframes anchor-jelly {
   0% {transform: translate(0vw, 0vh);}
   50% {transform: translate(0vw, 5vh);}
   100% {transform: translate(0vw, 0vh);}
@@ -182,6 +210,7 @@ html.anchor-at-bottom *:not(.anchor):not(.anchor *):not(#anchor-overlay):not(#an
     flex-direction: column;
     align-items: center;
     justify-content: center;
+    overflow-y: auto;
     color: #ffffff;
     font-family: 'Outfit', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
     opacity: 1;
@@ -208,6 +237,31 @@ html.anchor-at-bottom *:not(.anchor):not(.anchor *):not(#anchor-overlay):not(#an
 body.anchor-active {
     overflow: hidden !important;
     height: 100vh !important;
+}
+
+/* margin:auto (not justify-content) keeps tall cards scrollable instead of clipping their top on short viewports */
+#anchor-overlay > .anchor-wrapper,
+#anchor-overlay > .anchor-re-wrapper {
+    margin: auto;
+    flex-shrink: 0;
+}
+
+#anchor-overlay .anchor-wrapper > *,
+#anchor-overlay .anchor-re-wrapper > *,
+#anchor-overlay .anchor-choices > * {
+    flex-shrink: 0 !important;
+}
+
+/* Host-site stylesheets often shrink buttons (their !important rules beat our
+   inline padding). Guarantee a tappable, unclipped target on every site. */
+#anchor-overlay button {
+    min-height: 44px !important;
+    line-height: 1.35 !important;
+}
+
+#anchor-overlay input[type="range"] {
+    height: 32px !important;
+    max-width: 100% !important;
 }
 
 .anchor-wrapper {
@@ -440,7 +494,7 @@ body.anchor-active {
     gap: 8px;
 }
 
-@keyframes flip {
+@keyframes anchor-flip {
     0%, 90% { transform: rotate(0deg); }
     100% { transform: rotate(180deg); }
 }

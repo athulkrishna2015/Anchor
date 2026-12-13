@@ -2,7 +2,22 @@
 
 All notable changes to the Anchor extension will be documented in this file.
 
-## [2.2.5] - Unreleased
+## [2.2.6] - Unreleased
+
+### Added
+- **Time-cost slider**: moving the visit-time slider now shows what the selected minutes trade away (≈ pages of a book, metres of a walk, words of a new language) plus how many times you have already opened the site today.
+- **Haptic feedback**: on devices with a vibration motor, each minute stepped on the slider buzzes once (heavier choices buzz more), with subtle buzzes on breath phases, check-in arrival, math answers, and delay completion. Toggle in Dashboard → Customize (`anchorHaptics`, on by default).
+- **Future Self Letter intervention**: a letter from you in one year, confronting today's visit count scaled to a year of traded visits, with a delayed "open anyway" path.
+- **Session-length guilt at check-ins**: the hourglass screen now states how long this stretch on the site has lasted.
+- **Rotating urge lines** on the mindful check-in, sized by today's attempt count.
+- **Per-site check-in intervention**: the site settings modal can now choose the re-intervention type per site (including solving a math problem at check-ins) instead of always reusing the global intervention.
+- Dashboard cards (with previews) for the previously hidden Emotion, Alternatives, and Future Self interventions; an unknown stored intervention type now falls back to Basic Breath instead of trapping the user on a blank overlay.
+- **Streaks & escalation**: consecutive days with a saved (closed-tab) pause are surfaced on the breathing, check-in, and Future Self screens; the pause lengthens with today's attempt count.
+- **Boredom gate**: in State Your Intention, choosing "mindless scrolling" requires solving a quick equation before proceeding, while genuine reasons (work, messaging, lookup) pass straight through.
+- **Rock-bottom note**: hitting the scroll floor shows "the feed has nothing new down here" at the exact doom-scroll moment.
+- **Overlay UI hardening**: host-site CSS can no longer shrink overlay buttons below 44px, clip tall cards on short viewports (scrollable, auto-margin centering), or override Anchor's creature/hourglass keyframes (prefixed names).
+
+## [2.2.5] - 2026-12-13
 
 ### Changed
 - **Workflow-only releases**: GitHub Releases are created exclusively by GitHub Actions (`.github/workflows/release.yml`) — GitHub Release first, then Firefox Add-ons (AMO) upload, then the signed XPI is attached to the GitHub Release. No local signing/publishing. Same extension code as 2.2.4 (which was published to AMO before this rule); see repo `AGENTS.md`.

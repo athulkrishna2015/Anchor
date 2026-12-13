@@ -893,6 +893,51 @@
                         <div class="play-btn">▶</div>
                     </div>
                 </div>
+
+                <!-- State Your Intention Card -->
+                <div class="intervention-item" id="card-emotion">
+                    <div class="intervention-item-left">
+                        <div class="intervention-icon-box">🎯</div>
+                        <div class="intervention-info">
+                            <span class="intervention-title">State Your Intention</span>
+                            <span class="intervention-desc">Name why you are opening this site — mindless scrolling gets called out.</span>
+                        </div>
+                    </div>
+                    <div class="intervention-item-right">
+                        <button class="btn-action btn-select-type" data-type="emotion" id="btn-activate-emotion">Activate</button>
+                        <div class="play-btn">&#9654;</div>
+                    </div>
+                </div>
+
+                <!-- Healthy Alternatives Card -->
+                <div class="intervention-item" id="card-alternative">
+                    <div class="intervention-item-left">
+                        <div class="intervention-icon-box">🌿</div>
+                        <div class="intervention-info">
+                            <span class="intervention-title">Healthy Alternatives</span>
+                            <span class="intervention-desc">A short list of real things to do instead, with a delay before you can proceed anyway.</span>
+                        </div>
+                    </div>
+                    <div class="intervention-item-right">
+                        <button class="btn-action btn-select-type" data-type="alternative" id="btn-activate-alternative">Activate</button>
+                        <div class="play-btn">&#9654;</div>
+                    </div>
+                </div>
+
+                <!-- Future Self Letter Card -->
+                <div class="intervention-item" id="card-future-self">
+                    <div class="intervention-item-left">
+                        <div class="intervention-icon-box">💌</div>
+                        <div class="intervention-info">
+                            <span class="intervention-title">Future Self Letter</span>
+                            <span class="intervention-desc">A letter from you in one year, with today's visit count held up against your evenings.</span>
+                        </div>
+                    </div>
+                    <div class="intervention-item-right">
+                        <button class="btn-action btn-select-type" data-type="futureSelf" id="btn-activate-future">Activate</button>
+                        <div class="play-btn">&#9654;</div>
+                    </div>
+                </div>
             </div>
 
             <div class="group-header">Intervention Options</div>
@@ -931,6 +976,22 @@
             </div>
 
 
+
+            <div class="option-card">
+                <div class="option-row">
+                    <div class="option-info">
+                        <span class="option-title">Haptic Feedback (Vibration)</span>
+                        <span class="option-sub">Buzz once per minute while you move the time slider, and on breath/check-in moments</span>
+                        <span style="font-size:12px; color:var(--text-muted); display:block; margin-top:6px; max-width:550px; line-height:1.4;">
+                            On devices with a vibration motor, every minute you slide the visit-time slider is felt as a short buzz — choosing 10 minutes should feel ten times heavier than choosing 1.
+                        </span>
+                    </div>
+                    <label class="switch">
+                        <input type="checkbox" id="setting--anchor-haptics">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+            </div>
 
             <div class="group-header">Anchor Sinking & Reel Blocker Settings</div>
 
@@ -1245,6 +1306,16 @@
                         <option value="10">Medium (10 minutes)</option>
                         <option value="15">Default (15 minutes)</option>
                         <option value="30">Long (30 minutes)</option>
+                    </select>
+                    <label for="modal-override-re-type" style="display:block; font-size:11px; text-transform:uppercase; color:var(--text-muted); font-weight:700; margin:14px 0 6px 0;">Check-in intervention</label>
+                    <select class="styled-select" id="modal-override-re-type" style="width:100%;">
+                        <option value="same">Same as global intervention</option>
+                        <option value="typeRandomText">Math problem (solve to continue)</option>
+                        <option value="basicBreath">Basic Breath</option>
+                        <option value="minimalBreath">Minimal Breathing</option>
+                        <option value="alternative">Healthy Alternatives</option>
+                        <option value="emotion">State Your Intention</option>
+                        <option value="futureSelf">Future Self Letter</option>
                     </select>
                 </div>
             </div>

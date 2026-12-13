@@ -34,8 +34,10 @@ Notes:
 - Always namespace Anchor's jQuery scroll handler (`scroll.anchorSink`); never `$(window).off('scroll')` — that removes the host site's handlers.
 - `init()` must stay idempotent (`anchorDomInitialized` guard); track inner feed scrollers via the capture-phase listener (`activeInnerScroller`) for Reddit/X/Instagram-style feeds.
 - Per-tab bypasses are persisted in storage (`anchor_bypassed_tabs`), since MV3 background workers are killed when idle; stats logging goes through the serialized `logQueue` in `background.js`.
+- Haptics go through `buzz()`/`buzzSteps()` in `content.js` (gated by the `anchorHaptics` setting, default on); the slider must buzz once per minute stepped and keep the time-cost equivalents text in sync.
 
 ## Testing
 
 - Live verification requires the unpacked extension reloaded in the browser (`chrome://extensions` → Reload on the Anchor card) — content/background changes do not apply until then. Ask the user to reload if needed.
+- Close browser test tabs after each test.
 - Never print `.env` values or AMO secrets.

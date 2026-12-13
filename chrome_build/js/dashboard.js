@@ -66,6 +66,7 @@ $(document).ready(function() {
             operatingMode: $("#setting--operating-mode").val(),
             anchorEnabled: $("#setting--anchor-enabled").is(":checked"),
             closeTabOnLeave: $("#setting--anchor-close-tab").is(":checked"),
+            anchorHaptics: $("#setting--anchor-haptics").is(":checked"),
 
             scheduleEnabled: $("#setting--schedule-enabled").is(":checked"),
             scheduleStart: $("#setting--schedule-start").val(),
@@ -157,7 +158,7 @@ $(document).ready(function() {
         'reInterventionEnabled', 'reInterventionInterval',
         'scheduleEnabled', 'scheduleStart', 'scheduleEnd', 'scheduleStrict',
         'anchor_stats_total', 'anchor_stats_saved', 'anchor_stats_opened', 'anchor_attempts_log',
-        'customDepth', 'scrollBuffer', 'reelLimit', 'reelBuffer', 'cpuSetting', 'anchorEnabled', 'anchorType', 'showDepthIndicator'
+        'customDepth', 'scrollBuffer', 'reelLimit', 'reelBuffer', 'cpuSetting', 'anchorEnabled', 'anchorType', 'showDepthIndicator', 'anchorHaptics'
     ], function(result) {
         let activeMode = result.operatingMode || 'allowlist';
         let exclusions = result.exclusions || [];
@@ -185,6 +186,7 @@ $(document).ready(function() {
         updateDomainsTextarea(activeMode, exclusions, allowlist);
 
         $("#setting--anchor-enabled").prop("checked", anchorEnabled);
+        $("#setting--anchor-haptics").prop("checked", result.anchorHaptics === undefined ? true : result.anchorHaptics);
         $("#setting--depth-indicator-enabled").prop("checked", showDepthInd);
         $("#setting--anchor-close-tab").prop("checked", closeTab);
 
@@ -459,7 +461,7 @@ $(document).ready(function() {
     $("#btn-open-site-modal").click(function() {
         // Load settings and overrides for the active site
         let overrideKey = "domainSettings_" + activeDetailSite;
-        chrome.storage.local.get(['anchorEnabled', 'anchorDuration', 'reInterventionEnabled', 'reInterventionInterval', overrideKey], function(result) {
+        chrome.storage.local.get(['anchorEnabled', 'anchorDuration', 'reInterventionEnabled', 'reInterventionInterval', 'reInterventionType', overrideKey], function(result) {
             let overrides = result[overrideKey] || {};
 
             let isAnchorEnabled = overrides.anchorEnabled !== undefined ? overrides.anchorEnabled : (result.anchorEnabled === undefined ? true : result.anchorEnabled);
@@ -484,6 +486,7 @@ $(document).ready(function() {
 
             $("#modal-override-re-enabled").prop("checked", isReEnabled);
             $("#modal-override-re-interval").val(intervalVal);
+            $("#modal-override-re-type").val(overrides.reInterventionType !== undefined ? overrides.reInterventionType : (result.reInterventionType || 'same'));
             $("#modal-override-sinking-enabled").prop("checked", isSinkingEnabled);
 
             if (isReEnabled) {
@@ -542,6 +545,7 @@ $(document).ready(function() {
 
             overrides.reInterventionEnabled = $("#modal-override-re-enabled").is(":checked");
             overrides.reInterventionInterval = parseInt($("#modal-override-re-interval").val()) || 15;
+            overrides.reInterventionType = $("#modal-override-re-type").val() || 'same';
             overrides.sinkingEnabled = $("#modal-override-sinking-enabled").is(":checked");
 
             chrome.storage.local.set({ [overrideKey]: overrides }, function() {
@@ -627,6 +631,15 @@ $(document).ready(function() {
         } else if (activeType === "typeRandomText") {
             cardId = "#card-random-text";
             btnId = "#btn-activate-random";
+        } else if (activeType === "emotion") {
+            cardId = "#card-emotion";
+            btnId = "#btn-activate-emotion";
+        } else if (activeType === "alternative") {
+            cardId = "#card-alternative";
+            btnId = "#btn-activate-alternative";
+        } else if (activeType === "futureSelf") {
+            cardId = "#card-future-self";
+            btnId = "#btn-activate-future";
         }
         
         if (cardId) {
@@ -827,6 +840,20 @@ $(document).ready(function() {
                     statusMsg.text("");
                 }
             });
+        } else if (type === 'emotion' || type === 'alternative' || type === 'futureSelf') {
+            const previewCopy = {
+                emotion: ["State Your Intention", "Why are you opening Instagram right now? Pick an honest reason to continue."],
+                alternative: ["Healthy Alternatives", "Would you rather do something else instead of visiting Instagram?"],
+                futureSelf: ["A letter from future you", "One year from now, I will not remember a single thing from this feed. I will remember what I did with my evenings."]
+            };
+            const copy = previewCopy[type];
+            wrapper.append('<div class="anchor-title" style="font-size:26px; font-weight:700; margin-bottom:8px; color:#cbd5e1; text-align:center; font-family:\'Outfit\', sans-serif;">' + copy[0] + '</div>');
+            wrapper.append('<div class="anchor-subtitle" style="font-size:15px; color:#a1a1aa; margin-bottom:25px; text-align:center; font-family:\'Outfit\', sans-serif;">' + copy[1] + '</div>');
+            let actionBox = $('<div class="anchor-choices" style="display:flex; flex-direction:column; gap:12px; width:100%;"></div>');
+            let cancelBtn = $('<button class="anchor-btn anchor-btn-secondary" style="padding:12px 20px; border-radius:9999px; border:1px solid #27272a; background:transparent; color:#fff; cursor:pointer; font-family:\'Outfit\', sans-serif;">Close preview</button>');
+            actionBox.append(cancelBtn);
+            wrapper.append(actionBox);
+            cancelBtn.click(closePreview);
         }
     }
 

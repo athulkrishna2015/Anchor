@@ -142,6 +142,45 @@ function pauseSiteMedia() {
     }
 }
 
+var hapticsEnabled = true;
+var visitStartedAt = null;
+
+function buzz(pattern) {
+    try {
+        if (!hapticsEnabled || typeof navigator === 'undefined' || !navigator.vibrate) return;
+        // Chrome blocks vibrate without user activation and warns in the console.
+        // Slider drags, clicks, and typing carry transient activation; timers do not.
+        if (navigator.userActivation && !navigator.userActivation.isActive) return;
+        navigator.vibrate(pattern);
+    } catch (e) {}
+}
+
+function pickRandom(arr) {
+    return arr[Math.floor(Math.random() * arr.length)];
+}
+
+// One short buzz per minute stepped through, so dragging the time slider
+// literally feels like spending minutes.
+function buzzSteps(steps) {
+    var n = Math.min(Math.abs(steps || 0), 10);
+    if (!n) return;
+    var pat = [];
+    for (var i = 0; i < n; i++) {
+        pat.push(12);
+        if (i < n - 1) pat.push(35);
+    }
+    buzz(pat);
+}
+
+function timeEquivalents(mins) {
+    return {
+        pages: Math.max(1, Math.round(mins * 0.6)),
+        walkM: mins * 80,
+        words: mins * 2,
+        pushups: mins * 12
+    };
+}
+
 function resumeSiteMedia() {
     for (var i = 0; i < pausedSiteMedia.length; i++) {
         var m = pausedSiteMedia[i];
@@ -220,6 +259,7 @@ var init = function(){
 	}
 
 	loadCreatures();
+	if (!visitStartedAt) visitStartedAt = Date.now();
 
 	isReelMode = checkReelMode();
 	if (isReelMode) {
@@ -315,6 +355,7 @@ var init = function(){
 
     // Block downward scrolling using capture phase when limit is reached
     $("body").append('<div id="anchor-blocker" style="position:fixed;top:0;left:0;width:100%;height:100%;z-index:9999999999;background:transparent;pointer-events:none;"></div>');
+    $("body").append('<div id="anchor-bottom-note">Rock bottom — the feed has nothing new down here. Scrolling back up is free.</div>');
     
     const stopEvent = (e) => {
         if (isFormTarget(e)) return;
@@ -332,6 +373,17 @@ var init = function(){
         }
 
         if (shouldBlock) {
+            if (!document.documentElement.classList.contains('anchor-at-bottom')) {
+                let noteEl = document.getElementById('anchor-bottom-note');
+                if (noteEl) {
+                    noteEl.textContent = pickRandom([
+                        'Rock bottom — the feed has nothing new down here. Scrolling back up is free.',
+                        'This is the floor. Everything below here is just the same loop again.',
+                        'Nothing new lives past this point. Your attention is worth more than one more scroll.',
+                        'Bottom reached. The only way out is up — and out.'
+                    ]);
+                }
+            }
             document.documentElement.classList.add('anchor-at-bottom');
             e.preventDefault(); 
             e.stopPropagation(); 
@@ -427,6 +479,15 @@ var init = function(){
 };
 
 function updateReelsUI() {
+    if (globalSettings && globalSettings.reInterventionEnabled && globalSettings.reInterventionMode === 'scroll' && $("#anchor-overlay").length === 0) {
+        let rMult = globalSettings.reInterventionScrollMult || 1.0;
+        let rThreshold = reelLimit * currentScrollLoop * rMult;
+        if (reelsWatched >= rThreshold) {
+            currentScrollLoop++;
+            runReIntervention(globalSettings);
+            return;
+        }
+    }
     var progress = 0;
     if (reelLimit > reelBuffer) {
         progress = (reelsWatched - reelBuffer) / (reelLimit - reelBuffer);
@@ -501,7 +562,7 @@ function runAnchorIntervention(settings, onComplete) {
     if ($("#anchor-overlay").length > 0) return;
 
     let type = settings.anchorType;
-    let duration = settings.anchorDuration;
+    let duration = settings.anchorDuration + Math.min((settings.attemptsCount24h || 0) * 2, 20);
     let phrase = settings.anchorPhrase;
     let textLength = settings.anchorTextLength;
     let textComplexity = settings.anchorTextComplexity;
@@ -526,6 +587,14 @@ function runAnchorIntervention(settings, onComplete) {
     let usesBodyLock = !settings.isReIntervention;
     if (usesBodyLock) $("body").addClass("anchor-active");
     removeHideStyle();
+    pauseSiteMedia();
+    let mediaGuardId = setInterval(function() {
+        if (!overlay[0] || !document.contains(overlay[0])) {
+            clearInterval(mediaGuardId);
+            return;
+        }
+        pauseSiteMedia();
+    }, 1000);
 
     function prependFavicon() {
         let uniqueId = "fav-" + Math.random().toString(36).substr(2, 9);
@@ -578,6 +647,7 @@ function runAnchorIntervention(settings, onComplete) {
                 overlay.css("opacity", "0");
                 setTimeout(function() {
                     overlay.remove();
+                    resumeSiteMedia();
                     onComplete();
                 }, 500);
             });
@@ -635,7 +705,7 @@ function runAnchorIntervention(settings, onComplete) {
         let defaultVal = parseInt(settings.activeCooldownRemainingMinutes) || 1;
         if (defaultVal > maxVal) defaultVal = maxVal;
         
-        let slider = $(`<input type="range" min="1" max="${maxVal}" value="${defaultVal}" style="width:100%; max-width:360px; -webkit-appearance:none; -moz-appearance:none; appearance:none; height:24px; background:transparent; outline:none;">`);
+        let slider = $(`<input type="range" min="1" max="${maxVal}" value="${defaultVal}" style="width:100%; max-width:360px; -webkit-appearance:none; -moz-appearance:none; appearance:none; height:32px; background:transparent; outline:none;">`);
         
         // CSS for range track and thumb (bypassing Firefox clipping)
         let styleTag = $('<style>' +
@@ -651,9 +721,38 @@ function runAnchorIntervention(settings, onComplete) {
         sliderContainer.append(slider).append(valueDisplay);
         wrapper.append(sliderContainer);
 
+        let costDisplay = $('<div style="font-size:14px; color:#eab308; font-family:\'Outfit\', sans-serif; text-align:center; max-width:420px; line-height:1.5;"></div>');
+        function updateSliderCost(val) {
+            let mins = parseInt(val, 10) || 1;
+            let eq = timeEquivalents(mins);
+            // Phrasing rotates deterministically with the chosen minutes so the
+            // numbers stay stable while dragging; today-count folds into this
+            // single block instead of stacking a second message below it.
+            let templates = [
+                `That is about ${eq.pages} page${eq.pages > 1 ? 's' : ''} of a book, ${eq.walkM} m of a walk, or ${eq.words} words of a new language you will never learn while scrolling.`,
+                `${mins} minute${mins > 1 ? 's' : ''} here is ${eq.pages} page${eq.pages > 1 ? 's' : ''} unread, ${eq.walkM} m unwalked, ${eq.words} words unlearned.`,
+                `Spend it here and it is gone: ${eq.pages} page${eq.pages > 1 ? 's' : ''}, ${eq.walkM} m, ${eq.words} words. Gone either way — your call.`
+            ];
+            let text = templates[mins % templates.length];
+            let todayCount = settings.attemptsCount24h || 0;
+            if (todayCount > 0) {
+                text += ` You have already opened ${siteName} ${todayCount} time${todayCount > 1 ? 's' : ''} today.`;
+            }
+            costDisplay.text(text);
+        }
+        updateSliderCost(defaultVal);
+        sliderContainer.append(costDisplay);
+
+        let lastSliderVal = defaultVal;
         slider.on('input', function() {
             let val = $(this).val();
             valueDisplay.text(`${val} minute${val > 1 ? 's' : ''}`);
+            let valNum = parseInt(val, 10);
+            if (Number.isFinite(valNum) && valNum !== lastSliderVal) {
+                buzzSteps(valNum - lastSliderVal);
+                lastSliderVal = valNum;
+            }
+            updateSliderCost(val);
         });
 
         // Action Buttons
@@ -679,6 +778,7 @@ function runAnchorIntervention(settings, onComplete) {
                 overlay.css("opacity", "0");
                 setTimeout(function() {
                     overlay.remove();
+                    resumeSiteMedia();
                     onComplete();
                 }, 500);
             });
@@ -690,6 +790,24 @@ function runAnchorIntervention(settings, onComplete) {
         prependFavicon();
         wrapper.append('<div class="anchor-title">Mindful Check-in</div>');
         wrapper.append('<div class="anchor-subtitle">You paused. Do you still want to visit ' + siteName + '?</div>');
+        // Exactly one persuasion line per screen, picked at random from the pool.
+        let urgeLines = [
+            'An urge peaks after about a minute and fades if you do not feed it. Ride this one out.',
+            'Nothing on this page will matter in an hour. Your evening could.',
+            'Future you is watching this exact choice.',
+            'You came here on autopilot. Staying is a decision. Make it one.',
+            'The feed is infinite. Your attention is not.',
+            'How will you feel about this visit at dinner tonight?',
+            'This tab is one tap away from costing you the evening.',
+            'Boredom is not an emergency. It is a doorbell — answer it with something real.'
+        ];
+        if ((settings.savedStreakDays || 0) >= 2) {
+            urgeLines.push(
+                `${settings.savedStreakDays} days in a row you closed this tab instead. Today can keep the streak.`,
+                `That ${settings.savedStreakDays}-day streak is future you begging you not to break it.`
+            );
+        }
+        wrapper.append($('<div class="anchor-subtitle" style="color:#eab308; margin-bottom:18px;"></div>').text(pickRandom(urgeLines)));
         
         let actionBox = $('<div class="anchor-choices"></div>');
         let cancelBtn = $('<button class="anchor-btn anchor-btn-secondary">No, close this tab</button>');
@@ -739,17 +857,20 @@ function runAnchorIntervention(settings, onComplete) {
             wrapper.append(statsLabel);
 
             let count = settings.attemptsCount24h || 0;
-            if (count > 0) {
-                statsLabel.text(`Attempts to open ${siteName} in last 24h: ${count}`);
-            } else {
-                statsLabel.text(`First attempt to open ${siteName} today`);
+            let statsText = count > 0
+                ? `Attempts to open ${siteName} in last 24h: ${count}`
+                : `First attempt to open ${siteName} today`;
+            if ((settings.savedStreakDays || 0) >= 2) {
+                statsText += ` \u2022 ${settings.savedStreakDays}-day streak of choosing real life over this tab.`;
             }
+            statsLabel.text(statsText);
         }
         
         function updateBreathCycle() {
             let phase = elapsed % 8;
             if (phase < 4) {
                 if (phase === 0 || bubble.find(".breath-action").text().indexOf("Inhale") === -1) {
+                    if (phase === 0) buzz(10);
                     bubble.css({
                         "transform": "scale(1.35)",
                         "box-shadow": "0 0 45px rgba(6, 182, 212, 0.6)",
@@ -759,6 +880,7 @@ function runAnchorIntervention(settings, onComplete) {
                 bubble.find(".breath-action").text("Inhale");
             } else {
                 if (phase === 4 || bubble.find(".breath-action").text().indexOf("Exhale") === -1) {
+                    if (phase === 4) buzz(10);
                     bubble.css({
                         "transform": "scale(0.9)",
                         "box-shadow": "0 0 15px rgba(6, 182, 212, 0.1)",
@@ -886,6 +1008,7 @@ function runAnchorIntervention(settings, onComplete) {
             let val = $(this).val();
             
             if (val === targetCode) {
+                buzz([15, 40, 15]);
                 proceedBtn.prop('disabled', false);
                 mathInput.css('border-color', '#48bb78');
                 statusMsg.text("Match! You can proceed.").css("color", "#48bb78");
@@ -894,6 +1017,7 @@ function runAnchorIntervention(settings, onComplete) {
                 mathInput.css('border-color', 'rgba(255, 255, 255, 0.15)');
                 statusMsg.text("");
             } else {
+                buzz([70, 40, 70]);
                 statusMsg.text("Oops! You made a mistake. Re-generating puzzle!").css("color", "#feb2b2");
                 $(this).val("");
                 mathObj = generateMathProblem(mathComplexity);
@@ -947,6 +1071,7 @@ function runAnchorIntervention(settings, onComplete) {
             secondsLeft--;
             if (secondsLeft <= 0) {
                 clearInterval(delayId);
+                buzz([20, 50, 20]);
                 proceedBtn.prop('disabled', false);
                 proceedBtn.text('No, open ' + siteName);
             } else {
@@ -984,7 +1109,38 @@ function runAnchorIntervention(settings, onComplete) {
         wrapper.append(actionBox);
 
         cancelBtn.click(handleCancel);
-        proceedBtn.click(handleProceed);
+        let boredMathDone = false;
+        proceedBtn.click(function() {
+            if (selectedId !== 'bored' || boredMathDone || !showIntentionWarning) {
+                handleProceed();
+                return;
+            }
+            // "Mindless scrolling" is the one answer that must earn its way in:
+            // solve a quick equation first. Genuine reasons skip this entirely.
+            boredMathDone = true;
+            let boredObj = generateMathProblem(mathComplexity);
+            let boredBox = $('<div class="anchor-math-box"></div>');
+            let boredEq = $('<div class="anchor-math-eq"></div>').text('Prove you mean it: ' + boredObj.question);
+            let boredInput = $('<input type="text" class="anchor-math-input" placeholder="Type answer..." autocomplete="off" spellcheck="false">');
+            boredBox.append(boredEq).append(boredInput);
+            optionBox.append(boredBox);
+            proceedBtn.prop('disabled', true).text('Solve above to open anyway');
+            boredInput.focus();
+            boredInput.on('input', function() {
+                let v = $(this).val();
+                if (v === boredObj.answer) {
+                    buzz([15, 40, 15]);
+                    $(this).css('border-color', '#48bb78');
+                    proceedBtn.prop('disabled', false).text('Open ' + siteName + ' anyway');
+                } else if (v && !boredObj.answer.startsWith(v)) {
+                    buzz([70, 40, 70]);
+                    boredObj = generateMathProblem(mathComplexity);
+                    boredEq.text('Prove you mean it: ' + boredObj.question);
+                    $(this).val('').css('border-color', '#e53e3e');
+                    proceedBtn.prop('disabled', true);
+                }
+            });
+        });
 
         let selectedId = "";
         optionList.on('click', '.anchor-option-item', function() {
@@ -1000,6 +1156,51 @@ function runAnchorIntervention(settings, onComplete) {
                 optionBox.append('<div class="anchor-warning">⚠️ Warning: Mindless browsing can be a time sink. Consider closing this tab!</div>');
             }
         });
+    } else if (type === 'futureSelf') {
+        wrapper.append('<div class="anchor-title">A letter from future you</div>');
+        let openers = [
+            'One year from now, I will not remember a single thing from this feed. I will remember what I did with my evenings.',
+            'I am you, twelve months from now. The feed you are about to open? I do not remember any of it. I barely remember the years.',
+            'Future you here. I got my evenings back one closed tab at a time. This is one of those times.'
+        ];
+        let letterText = pickRandom(openers);
+        let attemptsToday = settings.attemptsCount24h || 0;
+        if (attemptsToday > 0) {
+            letterText += ` You have opened ${siteName} ${attemptsToday} time${attemptsToday > 1 ? 's' : ''} today already — at that pace roughly ${attemptsToday * 365} visits a year traded away.`;
+        } else {
+            letterText += ' This is your first visit today. Keep the streak — future you is counting on it.';
+        }
+        if ((settings.savedStreakDays || 0) >= 2) {
+            letterText += ` And that ${settings.savedStreakDays}-day streak of closing the tab instead? Protect it.`;
+        }
+        letterText += ' Close this tab and do one real thing with the next few minutes.';
+        wrapper.append($('<div class="anchor-subtitle" style="text-align:left; line-height:1.6;"></div>').text(letterText));
+
+        let actionBox = $('<div class="anchor-choices"></div>');
+        let cancelBtn = $('<button class="anchor-btn anchor-btn-primary">I will do something real instead</button>');
+        let proceedBtn = $('<button class="anchor-btn anchor-btn-secondary">Open anyway</button>');
+        actionBox.append(cancelBtn).append(proceedBtn);
+        wrapper.append(actionBox);
+
+        cancelBtn.click(handleCancel);
+        let secondsLeft = 5;
+        proceedBtn.prop('disabled', true);
+        proceedBtn.text('Open anyway (' + secondsLeft + 's)');
+        let delayId = setInterval(function() {
+            secondsLeft--;
+            if (secondsLeft <= 0) {
+                clearInterval(delayId);
+                buzz([20, 50, 20]);
+                proceedBtn.prop('disabled', false);
+                proceedBtn.text('Open anyway');
+            } else {
+                proceedBtn.text('Open anyway (' + secondsLeft + 's)');
+            }
+        }, 1000);
+        proceedBtn.click(handleProceed);
+    } else {
+        // Unknown/stale stored type must never trap the user on a blank overlay.
+        runBreathCycle(true);
     }
 }
 
@@ -1087,7 +1288,7 @@ function runReIntervention(settings) {
 
     // Add hourglass SVG with flip animation
     wrapper.append(`
-        <svg class="anchor-hourglass" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#6366f1" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="margin-bottom: 24px; animation: flip 4s infinite ease-in-out;">
+        <svg class="anchor-hourglass" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#6366f1" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="margin-bottom: 24px; animation: anchor-flip 4s infinite ease-in-out;">
             <path d="M5 2h14"></path>
             <path d="M5 22h14"></path>
             <path d="M19 2v4c0 3.3-2.7 6-6 6s-6-2.7-6-6V2"></path>
@@ -1100,6 +1301,17 @@ function runReIntervention(settings) {
     capitalizedDomain = capitalizedDomain.charAt(0).toUpperCase() + capitalizedDomain.slice(1);
     wrapper.append(`<h2 class="anchor-re-title" style="font-size:32px; font-weight:700; color:#ffffff; margin-bottom:12px; font-family:'Outfit', sans-serif;">Do you still need ${capitalizedDomain}?</h2>`);
     wrapper.append(`<p class="anchor-re-subtitle" style="font-size:16px; color:#a1a1aa; margin-bottom:48px; max-width:400px; line-height:1.5; font-family:'Outfit', sans-serif;">You’ll need to go through another intervention to unlock ${capitalizedDomain} again.</p>`);
+    if (visitStartedAt) {
+        let sessionMins = Math.max(1, Math.round((Date.now() - visitStartedAt) / 60000));
+        let sessionLines = [
+            `You have been on ${siteName} for about ${sessionMins} minute${sessionMins > 1 ? 's' : ''} this stretch. That time does not come back.`,
+            `${sessionMins} minute${sessionMins > 1 ? 's' : ''} on ${siteName} just became part of today. Was it on purpose?`,
+            `This stretch has already cost about ${sessionMins} minute${sessionMins > 1 ? 's' : ''}. The next ones are a choice, not a slide.`
+        ];
+        wrapper.append($('<p style="font-size:15px; color:#eab308; margin:-24px 0 32px 0; max-width:400px; line-height:1.5; font-family:\'Outfit\', sans-serif;"></p>')
+            .text(pickRandom(sessionLines)));
+    }
+    buzz([50, 70, 50]);
 
     let closeBtn = $('<button class="anchor-btn" style="background:#6366f1; color:white; border:none; padding:14px 48px; border-radius:9999px; font-size:16px; font-weight:600; cursor:pointer; outline:none; transition:background 0.2s; margin-bottom:24px; width: 100%; max-width: 200px; font-family:\'Outfit\', sans-serif;">Close</button>');
     let interventionBtn = $('<button style="background:transparent; border:none; color:#71717a; font-size:14px; font-weight:600; cursor:pointer; outline:none; font-family:\'Outfit\', sans-serif;">Intervention</button>');
@@ -1131,6 +1343,7 @@ function runReIntervention(settings) {
 }
 
 function startReInterventionTimer(settings) {
+    visitStartedAt = Date.now();
     if (reInterventionTimerId) {
         clearTimeout(reInterventionTimerId);
         reInterventionTimerId = null;
@@ -1197,6 +1410,7 @@ function requestStatusWithRetry(retriesLeft, navType) {
 
         if (response && response.status == 1) {
             globalSettings = response;
+            if (response.anchorHaptics !== undefined) hapticsEnabled = response.anchorHaptics !== false;
             if (response.customDepth) depthBottomMeters = response.customDepth;
             if (response.cpuSetting) cpuSetting = response.cpuSetting;
             if (response.reelLimit) reelLimit = response.reelLimit;

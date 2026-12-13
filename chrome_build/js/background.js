@@ -216,6 +216,7 @@ chrome.runtime.onMessage.addListener(
 
         let reInterventionEnabled = true;
         let reInterventionInterval = clampNum(result.reInterventionInterval, 10, 1, 1440);
+        let reInterventionType = result.reInterventionType || 'same';
         let sinkingEnabled = true;
         let activeCooldownRemainingMinutes = null;
         
@@ -233,6 +234,9 @@ chrome.runtime.onMessage.addListener(
             }
             if (domainOverrides.reInterventionInterval !== undefined) {
                 reInterventionInterval = domainOverrides.reInterventionInterval;
+            }
+            if (domainOverrides.reInterventionType !== undefined) {
+                reInterventionType = domainOverrides.reInterventionType;
             }
             if (domainOverrides.sinkingEnabled !== undefined) {
                 sinkingEnabled = domainOverrides.sinkingEnabled;
@@ -333,6 +337,24 @@ chrome.runtime.onMessage.addListener(
         }
 
         let attemptsLog = result.anchor_attempts_log || [];
+        // Consecutive days (ending today/yesterday) with at least one 'saved' pause.
+        let savedStreakDays = 0;
+        {
+            let savedDays = new Set();
+            attemptsLog.forEach(function(l) {
+                if (l && l.action === 'saved' && Number.isFinite(l.timestamp)) {
+                    let d = new Date(l.timestamp);
+                    savedDays.add(d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate());
+                }
+            });
+            let cursor = new Date();
+            let keyOf = function(d) { return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate(); };
+            if (!savedDays.has(keyOf(cursor))) cursor.setDate(cursor.getDate() - 1); // streak can end yesterday
+            while (savedDays.has(keyOf(cursor))) {
+                savedStreakDays++;
+                cursor.setDate(cursor.getDate() - 1);
+            }
+        }
         let now = Date.now();
         let dayMs = 24 * 60 * 60 * 1000;
         let siteAttempts = attemptsLog.filter(l => {
@@ -346,6 +368,7 @@ chrome.runtime.onMessage.addListener(
             isExcluded: isExcluded,
             isTarget: isTarget,
             attemptsCount24h: siteAttempts.length,
+            savedStreakDays: savedStreakDays,
             customDepth: clampNum(result.customDepth, 10, 1, 1000),
             cpuSetting: result.cpuSetting || 'high',
             reelLimit: clampNum(result.reelLimit, 10, 1, 10000),
@@ -368,7 +391,8 @@ chrome.runtime.onMessage.addListener(
             reInterventionInterval: clampNum(reInterventionInterval, 10, 1, 1440),
             reInterventionMode: result.reInterventionMode || 'time',
             reInterventionScrollMult: clampNum(result.reInterventionScrollMult, 1.0, 0.1, 100),
-            reInterventionType: result.reInterventionType || 'same',
+            reInterventionType: reInterventionType,
+            anchorHaptics: result.anchorHaptics === undefined ? true : result.anchorHaptics,
             sinkingEnabled: sinkingEnabled,
             showDepthIndicator: result.showDepthIndicator === undefined ? true : result.showDepthIndicator
         });
