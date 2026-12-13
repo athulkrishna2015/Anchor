@@ -2,7 +2,7 @@
 
 All notable changes to the Anchor extension will be documented in this file.
 
-## [2.2.6] - Unreleased
+## [2.2.6] - 2026-12-13
 
 ### Added
 - **Time-cost slider**: moving the visit-time slider now shows what the selected minutes trade away (≈ pages of a book, metres of a walk, words of a new language) plus how many times you have already opened the site today.

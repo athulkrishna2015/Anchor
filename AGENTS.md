@@ -40,4 +40,5 @@ Notes:
 
 - Live verification requires the unpacked extension reloaded in the browser (`chrome://extensions` → Reload on the Anchor card) — content/background changes do not apply until then. Ask the user to reload if needed.
 - Close browser test tabs after each test.
+- Screenshots for docs must use demo data only (no real stats, domains, or feed content); see `DEVELOPMENT.md` §7.
 - Never print `.env` values or AMO secrets.
