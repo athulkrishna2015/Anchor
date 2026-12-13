@@ -293,6 +293,7 @@ body.anchor-active {
 }
 
 .anchor-subtitle {
+    overflow-wrap: anywhere;
     font-size: clamp(13px, 4vw, 15px);
     color: #a1a1aa; /* zinc-400 */
     margin-bottom: 25px;
@@ -487,6 +488,7 @@ body.anchor-active {
 }
 
 .anchor-alt-item {
+    overflow-wrap: anywhere;
     background: rgba(66, 153, 225, 0.08);
     border: 1px solid rgba(66, 153, 225, 0.2);
     border-radius: 10px;
@@ -520,5 +522,14 @@ body.anchor-active {
     }
     .anchor-math-eq {
         font-size: 24px;
+    }
+}
+
+/* Respect reduced-motion preferences: no swimming/flipping/breathing animation */
+@media (prefers-reduced-motion: reduce) {
+    #anchor-overlay *, .anchor .creature, .anchor .whale {
+        animation-duration: 0.01s !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01s !important;
     }
 }

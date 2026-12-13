@@ -26,6 +26,11 @@ $(document).ready(function() {
         $("#extension-version").text("v" + chrome.runtime.getManifest().version);
     } catch(e) {}
 
+    function displayDomain(site) {
+        var first = String(site || '').replace(/^www\./, '').replace(/^m\./, '').split('.')[0];
+        return first.charAt(0).toUpperCase() + first.slice(1);
+    }
+
     function normalizeDomainInput(raw) {
         if (typeof raw !== 'string') return '';
         var d = raw.trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0].split('?')[0].split('#')[0].split(':')[0];
@@ -34,6 +39,7 @@ $(document).ready(function() {
     }
 
     function isValidDomain(d) {
+        if (d === 'localhost') return true;
         return /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(d || '');
     }
 
@@ -230,7 +236,6 @@ $(document).ready(function() {
                 $("#strict-warning-banner").show();
                 $("input, select, textarea, button").prop("disabled", true);
                 $("#btn-back-to-overview").prop("disabled", false); // Keep navigation enabled
-                console.log("Strict focus schedule active. Modifications locked.");
             }
         }
 
@@ -281,6 +286,7 @@ $(document).ready(function() {
         let siteStats = {};
         attemptsLog.forEach(log => {
             let site = log.host || "";
+            if (!site) return;
             if (site.startsWith("www.")) site = site.substring(4);
             
             if (!siteStats[site]) {
@@ -312,7 +318,7 @@ $(document).ready(function() {
             sortedSites.forEach(site => {
                 let stats = siteStats[site];
                 let savedMin = stats.saved * 3;
-                let capitalizedDomain = site.charAt(0).toUpperCase() + site.slice(1).split('.')[0];
+                let capitalizedDomain = displayDomain(site);
 
                 var faviconImg = $('<img>').attr('src', 'https://www.google.com/s2/favicons?sz=64&domain=' + encodeURIComponent(site))
                     .attr('style', 'width:20px; height:20px; border-radius:3px; display:block;');
@@ -377,7 +383,7 @@ $(document).ready(function() {
         let site = $(this).data("site");
         activeDetailSite = site;
 
-        let capitalizedDomain = site.charAt(0).toUpperCase() + site.slice(1).split('.')[0];
+        let capitalizedDomain = displayDomain(site);
         $("#detail-site-title").text(capitalizedDomain);
         $("#detail-site-icon").empty().append($('<img>').attr('src', 'https://www.google.com/s2/favicons?sz=64&domain=' + encodeURIComponent(site)).attr('style', 'width:28px; height:28px; border-radius:4px; display:block;'));
 

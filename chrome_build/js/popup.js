@@ -54,7 +54,7 @@ $(document).ready(function() {
                 });
 
                 // Capitalize first letter of domain for visual elegance (e.g., Instagram)
-                let capitalizedDomain = activeTabDomain.split('.')[0];
+                let capitalizedDomain = activeTabDomain.replace(/^www\./, '').replace(/^m\./, '').split('.')[0];
                 capitalizedDomain = capitalizedDomain.charAt(0).toUpperCase() + capitalizedDomain.slice(1);
                 
                 $("#stat--label").text(`Attempts to open ${capitalizedDomain} within the last 24h.`);

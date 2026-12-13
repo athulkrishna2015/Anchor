@@ -2,6 +2,12 @@
 
 All notable changes to the Anchor extension will be documented in this file.
 
+## [3.0.2] - Unreleased
+
+### Fixed
+- Edge cases from a full feature sweep: trailing-dot domains (`youtube.com.`) now match; `localhost` is an accepted blocklist/allowlist entry instead of being silently dropped; TikTok messages/settings/login/upload pages are no longer treated as reel mode; math answers tolerate leading zeros (`042`); delay timers on Alternatives/Future Self stop when their overlay is removed; the time slider takes keyboard focus so arrow keys (with per-minute buzz) work immediately; `runWhenBodyExists` can no longer trap a page under the hide style if `documentElement` is briefly null; dashboard breakdown skips empty-host log rows.
+- **Reduced motion**: creature/hourglass/breathing animations are effectively disabled under `prefers-reduced-motion`.
+
 ## [3.0.1] - 2026-12-13
 
 ### Fixed

@@ -5,7 +5,7 @@ var logQueue = Promise.resolve();
 
 function normalizeDomain(host) {
     if (!host || typeof host !== 'string') return '';
-    var d = host.trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0].split(':')[0];
+    var d = host.trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0].split(':')[0].replace(/\.+$/, '');
     if (d.startsWith('www.')) d = d.substring(4);
     else if (d.startsWith('m.')) d = d.substring(2);
     return d;

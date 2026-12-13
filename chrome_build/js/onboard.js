@@ -38,7 +38,7 @@ document.addEventListener("DOMContentLoaded", function() {
         if (domain.startsWith("https://")) domain = domain.substring(8);
         if (domain.startsWith("www.")) domain = domain.substring(4);
         domain = domain.split('/')[0].split('?')[0].split('#')[0].split(':')[0].replace(/\.+$/, '');
-        if (domain && !/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(domain)) {
+        if (domain && domain !== 'localhost' && !/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(domain)) {
             domainInput.value = "";
             return;
         }

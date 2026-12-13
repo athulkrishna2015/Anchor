@@ -104,7 +104,7 @@ function runWhenBodyExists(callback) {
                 callback();
             }
         });
-        observer.observe(document.documentElement, { childList: true });
+        observer.observe(document.documentElement || document, { childList: true, subtree: true });
     }
 }
 
@@ -206,7 +206,13 @@ function checkReelMode() {
     var host = (window.location.hostname || '').toLowerCase();
     var path = window.location.pathname || '';
     function hostIs(domain) { return host === domain || host.endsWith('.' + domain); }
-    if (hostIs('tiktok.com')) return true;
+    if (hostIs('tiktok.com')) {
+        var nonVideo = ['/messages', '/setting', '/login', '/signup', '/upload', '/about', '/legal', '/terms', '/privacy', '/business', '/creators'];
+        for (var np = 0; np < nonVideo.length; np++) {
+            if (path.indexOf(nonVideo[np]) === 0) return false;
+        }
+        return true;
+    }
     if (hostIs('youtube.com') && path.indexOf('/shorts') === 0) return true;
     if (hostIs('instagram.com') && (path.indexOf('/reel') === 0 || path.indexOf('/reels') === 0)) return true;
     return false;
@@ -727,6 +733,7 @@ function runAnchorIntervention(settings, onComplete) {
         let valueDisplay = $(`<div style="font-size:28px; font-weight:700; color:#ffffff; font-family:'Outfit', sans-serif;">${defaultVal} minute${defaultVal > 1 ? 's' : ''}</div>`);
         
         sliderContainer.append(slider).append(valueDisplay);
+        if (slider[0]) slider[0].focus();
         wrapper.append(sliderContainer);
 
         let costDisplay = $('<div style="font-size:14px; color:#eab308; font-family:\'Outfit\', sans-serif; text-align:center; max-width:420px; line-height:1.5;"></div>');
@@ -1011,7 +1018,7 @@ function runAnchorIntervention(settings, onComplete) {
 
         mathInput.focus();
         mathInput.on('input', function() {
-            let val = $(this).val();
+            let val = $(this).val().replace(/^0+(?=\d)/, '');
             
             if (val === targetCode) {
                 buzz([15, 40, 15]);
@@ -1074,6 +1081,7 @@ function runAnchorIntervention(settings, onComplete) {
         proceedBtn.text('No, open ' + siteName + ' (' + secondsLeft + 's)');
         
         let delayId = setInterval(function() {
+            if (!proceedBtn[0] || !document.contains(proceedBtn[0])) { clearInterval(delayId); return; }
             secondsLeft--;
             if (secondsLeft <= 0) {
                 clearInterval(delayId);
@@ -1132,7 +1140,7 @@ function runAnchorIntervention(settings, onComplete) {
             proceedBtn.prop('disabled', true).text('Solve above to open anyway');
             boredInput.focus();
             boredInput.on('input', function() {
-                let v = $(this).val();
+                let v = $(this).val().replace(/^0+(?=\d)/, '');
                 if (v === boredObj.answer) {
                     buzz([15, 40, 15]);
                     $(this).css('border-color', '#48bb78');
@@ -1192,6 +1200,7 @@ function runAnchorIntervention(settings, onComplete) {
         proceedBtn.prop('disabled', true);
         proceedBtn.text('Open anyway (' + secondsLeft + 's)');
         let delayId = setInterval(function() {
+            if (!proceedBtn[0] || !document.contains(proceedBtn[0])) { clearInterval(delayId); return; }
             secondsLeft--;
             if (secondsLeft <= 0) {
                 clearInterval(delayId);
