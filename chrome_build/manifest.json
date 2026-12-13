@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Anchor",
-  "version": "2.2.4",
+  "version": "2.2.5",
   "description": "Mindful pause + deep-sea sinking blocker for distracting sites, Reels/Shorts/TikTok.",
   "icons": {
     "128": "icon.png"

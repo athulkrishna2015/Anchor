@@ -2,7 +2,12 @@
 
 All notable changes to the Anchor extension will be documented in this file.
 
-## [2.2.4] - Unreleased
+## [2.2.5] - Unreleased
+
+### Changed
+- **Workflow-only releases**: GitHub Releases are created exclusively by GitHub Actions (`.github/workflows/release.yml`) — GitHub Release first, then Firefox Add-ons (AMO) upload, then the signed XPI is attached to the GitHub Release. No local signing/publishing. Same extension code as 2.2.4 (which was published to AMO before this rule); see repo `AGENTS.md`.
+
+## [2.2.4] - 2026-12-11
 
 ### Fixed
 - **Cross-browser messaging**: content scripts now use a single `extSendMessage` helper (Chrome callback API / Firefox `browser.*` promise API) instead of raw `chrome.runtime.sendMessage` callbacks.

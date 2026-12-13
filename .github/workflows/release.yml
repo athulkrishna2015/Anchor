@@ -64,6 +64,16 @@ jobs:
             anchor_firefox_v*.xpi
             firefox_build/**
 
+      - name: Create GitHub Release (tags only)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            anchor_chrome_v*.zip
+            anchor_firefox_v*.xpi
+          generate_release_notes: true
+          fail_on_unmatched_files: false
+
       - name: Sign & upload to Firefox Add-ons (AMO)
         if: github.event_name == 'workflow_dispatch' && inputs.sign == 'true' || startsWith(github.ref, 'refs/tags/')
         env:
@@ -105,15 +115,16 @@ jobs:
           name: signed-firefox-${{ github.ref_name }}
           path: web-ext-artifacts/**
 
-      - name: Create GitHub Release (tags only)
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            anchor_chrome_v*.zip
-            anchor_firefox_v*.xpi
-            web-ext-artifacts/*.xpi
-          generate_release_notes: true
-          # false so a tolerated duplicate-version sign (no XPI produced here)
-          # does not fail release creation for the already-published version.
-          fail_on_unmatched_files: false
+      - name: Attach signed XPI to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/') && !cancelled()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          xpi=$(ls web-ext-artifacts/*.xpi 2>/dev/null | head -n1 || true)
+          if [ -z "$xpi" ]; then
+            echo "::warning::No signed XPI produced (version may already be on AMO); GitHub Release keeps the unsigned Firefox build only."
+            exit 0
+          fi
+          echo "Uploading $xpi to release ${{ github.ref_name }}"
+          gh release upload "${{ github.ref_name }}" "$xpi" --clobber
