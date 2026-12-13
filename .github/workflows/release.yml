@@ -80,8 +80,23 @@ jobs:
           echo "Signing with channel=$CHANNEL"
           mkdir -p web-ext-artifacts firefox_temp_build
           cp -r firefox_build/* firefox_temp_build/
-          npx web-ext sign --channel "$CHANNEL" --source-dir firefox_temp_build --artifacts-dir ./web-ext-artifacts
-          ls -lh web-ext-artifacts/
+          # Tolerate "version already on AMO" (e.g. tag created after a local
+          # --sign release): that version is already published, so warn instead
+          # of failing. Any other signing error still fails the job.
+          set +e
+          npx web-ext sign --channel "$CHANNEL" --source-dir firefox_temp_build --artifacts-dir ./web-ext-artifacts > sign.log 2>&1
+          sign_rc=$?
+          set -e
+          cat sign.log
+          if [ "$sign_rc" -ne 0 ]; then
+            if grep -qi "already exists" sign.log; then
+              echo "::warning::This version is already on AMO (likely signed locally); skipping re-sign."
+            else
+              echo "::error::web-ext sign failed (exit $sign_rc)"
+              exit "$sign_rc"
+            fi
+          fi
+          ls -lh web-ext-artifacts/ || true
 
       - name: Upload signed Firefox XPI
         if: github.event_name == 'workflow_dispatch' && inputs.sign == 'true' || startsWith(github.ref, 'refs/tags/')
@@ -99,4 +114,6 @@ jobs:
             anchor_firefox_v*.xpi
             web-ext-artifacts/*.xpi
           generate_release_notes: true
-          fail_on_unmatched_files: true
+          # false so a tolerated duplicate-version sign (no XPI produced here)
+          # does not fail release creation for the already-published version.
+          fail_on_unmatched_files: false
