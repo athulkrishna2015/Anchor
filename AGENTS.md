@@ -8,6 +8,8 @@ Release order is fixed: **GitHub Release first, then upload to Firefox Add-ons (
 
 To release (only when the user explicitly says to release):
 
+- Permission is single-use and immediate: a "release" said earlier in a long task does **not** carry over after fixes, verification, or corrections intervene. In that case stop before tagging and wait for a fresh explicit go-ahead in a new message. When in doubt, do not release.
+
 1. Bump `chrome_build/manifest.json` `version` (AMO rejects reused versions) and update `CHANGELOG.md`.
 2. Commit and push to `master`.
 3. Tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z` — the tag must match the manifest version or the workflow fails.
