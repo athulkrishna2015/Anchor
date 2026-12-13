@@ -98,6 +98,7 @@ document.addEventListener("DOMContentLoaded", function() {
             emptyState.style.display = "block";
         } else {
             emptyState.style.display = "none";
+            emptyState.style.display = "none";
             domains.forEach(dom => {
                 const badge = document.createElement("div");
                 badge.className = "domain-badge";
