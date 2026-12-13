@@ -46,14 +46,23 @@ A top navigation SPA dashboard (`dashboard.html`) managing everything:
 
 ---
 <img width="1920" height="1025" alt="Screenshot_20260628_140141" src="https://github.com/user-attachments/assets/27e20e8f-3a0c-471c-b4e2-0485f51e4019" />
+*Hourglass re-intervention on Instagram — “Do you still need Instagram?”*
 <img width="1920" height="1025" alt="Screenshot_20260628_140147" src="https://github.com/user-attachments/assets/be02e883-38de-4dbb-a9d7-51b3515f29f7" />
+*Basic Breath intervention — a guided breathing pause (with today's attempt count) before opening a blocked site.*
 <img width="1920" height="1025" alt="Screenshot_20260628_140202" src="https://github.com/user-attachments/assets/faf56d3c-0773-4c01-9171-6527c1d0dd7e" />
+*Dashboard Overview — total/last-24h/annualized time saved and the blocked-websites list.*
 <img width="1920" height="1025" alt="Screenshot_20260628_140216" src="https://github.com/user-attachments/assets/678abdf3-8e0c-4d2b-80bf-ae6fad4a0a6c" />
+*Customize tab, sinking settings — depth indicator, virtual depth, scroll buffer, reels limit/buffer, and animation density.*
 <img width="1920" height="1025" alt="Screenshot_20260628_140318" src="https://github.com/user-attachments/assets/7297c0f9-3eb4-44cd-832e-d1ccf62905dd" />
+*Per-site details for Instagram — prevented attempts, trigger scope, and app-specific intervention settings.*
 <img width="1920" height="1025" alt="Screenshot_20260628_140323" src="https://github.com/user-attachments/assets/78c7d734-bc30-4527-bc6f-a5cb9bbe12d1" />
+*Per-site intervention settings modal — pause duration, timed check-ins, and the sinking/reel blocker for one site.*
 <img width="1920" height="1025" alt="Screenshot_20260628_140332" src="https://github.com/user-attachments/assets/b86958f4-f262-46d9-84c6-92b0a2203b03" />
+*Block tab — allowlist operating mode, target domains, focus schedules, and strict-mode lock.*
 <img width="1920" height="1025" alt="Screenshot_20260628_140355" src="https://github.com/user-attachments/assets/651ccba8-22ed-4cbc-a2cc-71b87cf3ad4c" />
+*Customize tab, intervention types — Basic Breath (active), Minimal Breathing, and Type Random Text, with previews.*
 <img width="379" height="467" alt="Screenshot_20260628_140437" src="https://github.com/user-attachments/assets/d6705143-75da-4842-90cd-11e2d2ee8626" />
+*Popup — attempts in the last 24 hours, time saved, dashboard shortcut, and quick block/allow toggle.*
 
 
 ## Development
