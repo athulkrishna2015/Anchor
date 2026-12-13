@@ -878,7 +878,6 @@ function runAnchorIntervention(settings, onComplete) {
             let phase = elapsed % 8;
             if (phase < 4) {
                 if (phase === 0 || bubble.find(".breath-action").text().indexOf("Inhale") === -1) {
-                    if (phase === 0) buzz(10);
                     bubble.css({
                         "transform": "scale(1.35)",
                         "box-shadow": "0 0 45px rgba(6, 182, 212, 0.6)",
@@ -888,7 +887,6 @@ function runAnchorIntervention(settings, onComplete) {
                 bubble.find(".breath-action").text("Inhale");
             } else {
                 if (phase === 4 || bubble.find(".breath-action").text().indexOf("Exhale") === -1) {
-                    if (phase === 4) buzz(10);
                     bubble.css({
                         "transform": "scale(0.9)",
                         "box-shadow": "0 0 15px rgba(6, 182, 212, 0.1)",
@@ -1079,7 +1077,6 @@ function runAnchorIntervention(settings, onComplete) {
             secondsLeft--;
             if (secondsLeft <= 0) {
                 clearInterval(delayId);
-                buzz([20, 50, 20]);
                 proceedBtn.prop('disabled', false);
                 proceedBtn.text('No, open ' + siteName);
             } else {
@@ -1198,7 +1195,6 @@ function runAnchorIntervention(settings, onComplete) {
             secondsLeft--;
             if (secondsLeft <= 0) {
                 clearInterval(delayId);
-                buzz([20, 50, 20]);
                 proceedBtn.prop('disabled', false);
                 proceedBtn.text('Open anyway');
             } else {
@@ -1319,7 +1315,7 @@ function runReIntervention(settings) {
         wrapper.append($('<p style="font-size:15px; color:#eab308; margin:-24px 0 32px 0; max-width:400px; line-height:1.5; font-family:\'Outfit\', sans-serif;"></p>')
             .text(pickRandom(sessionLines)));
     }
-    buzz([50, 70, 50]);
+
 
     let closeBtn = $('<button class="anchor-btn" style="background:#6366f1; color:white; border:none; padding:14px 48px; border-radius:9999px; font-size:16px; font-weight:600; cursor:pointer; outline:none; transition:background 0.2s; margin-bottom:24px; width: 100%; max-width: 200px; font-family:\'Outfit\', sans-serif;">Close</button>');
     let interventionBtn = $('<button style="background:transparent; border:none; color:#71717a; font-size:14px; font-weight:600; cursor:pointer; outline:none; font-family:\'Outfit\', sans-serif;">Intervention</button>');
