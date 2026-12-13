@@ -2,6 +2,7 @@
 <html>
 <head>
     <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Dashboard | Anchor</title>
     <link href="main.css" rel="stylesheet">
     <style>
@@ -742,6 +743,28 @@
             z-index: 10000;
             box-shadow: 0 4px 12px rgba(0,0,0,0.3);
             display: none;
+        }
+
+        /* Mobile / small screens: stack, wrap, and keep a usable touch layout */
+        @media (max-width: 768px) {
+            .header-bar { height: auto; padding: 10px 0; }
+            .header-content { flex-wrap: wrap; gap: 8px 12px; padding: 0 14px; justify-content: center; }
+            .nav-links { order: 3; width: 100%; justify-content: center; flex-wrap: wrap; }
+            .nav-links li { padding: 8px 12px; font-size: 13px; }
+            .main-container { margin: 128px auto 32px auto; padding: 0 14px; }
+            h1.section-title { font-size: 26px; }
+            .stats-grid { grid-template-columns: 1fr; }
+            .modal-card { width: calc(100vw - 24px) !important; max-width: 440px; box-sizing: border-box; max-height: calc(100dvh - 24px); overflow-y: auto; padding: 22px 16px; }
+            #scope-modal .modal-card { width: calc(100vw - 24px) !important; box-sizing: border-box; }
+            .option-row { flex-wrap: wrap; }
+            .styled-select, input[type="number"] { max-width: 100%; box-sizing: border-box; }
+        }
+        @media (max-width: 420px) {
+            .main-container { margin-top: 122px; }
+            .section-desc { font-size: 14px; }
+        }
+        @media (pointer: coarse) {
+            .btn-action, .btn-add-block, .btn-modal-save, .btn-signin, .nav-links li { min-height: 44px; }
         }
     </style>
 </head>

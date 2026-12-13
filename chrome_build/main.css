@@ -173,6 +173,11 @@ html.anchor-at-bottom *:not(.anchor):not(.anchor *):not(#anchor-overlay):not(#an
     touch-action: pan-down !important;
 }
 
+/* Mobile browser chrome makes vh jump; dvh tracks the visible viewport */
+.anchor .depth--line {
+    margin-bottom: calc((100dvh - 66px) / 4);
+}
+
 @keyframes anchor-swim {
   from {transform: translate(120vw,0%);}
   to {transform: translate(0vw, 0%);}
@@ -280,7 +285,7 @@ body.anchor-active {
 }
 
 .anchor-title {
-    font-size: 26px;
+    font-size: clamp(20px, 6vw, 26px);
     font-weight: 700;
     margin-bottom: 8px;
     color: #eab308; /* yellow-500 */
@@ -288,7 +293,7 @@ body.anchor-active {
 }
 
 .anchor-subtitle {
-    font-size: 15px;
+    font-size: clamp(13px, 4vw, 15px);
     color: #a1a1aa; /* zinc-400 */
     margin-bottom: 25px;
     line-height: 1.5;
@@ -497,4 +502,23 @@ body.anchor-active {
 @keyframes anchor-flip {
     0%, 90% { transform: rotate(0deg); }
     100% { transform: rotate(180deg); }
+}
+
+/* Small screens: shrink the breathing bubble fluidly and tighten card padding
+   so nothing is clipped or horizontally scrollable on phones. */
+#anchor-overlay .breath-bubble {
+    width: min(140px, 44vw) !important;
+    height: min(140px, 44vw) !important;
+}
+
+@media (max-width: 480px) {
+    .anchor-wrapper {
+        padding: 22px 16px;
+    }
+    #anchor-overlay .anchor-btn {
+        padding: 12px 14px;
+    }
+    .anchor-math-eq {
+        font-size: 24px;
+    }
 }

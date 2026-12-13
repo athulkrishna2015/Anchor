@@ -2,6 +2,11 @@
 
 All notable changes to the Anchor extension will be documented in this file.
 
+## [3.0.1] - 2026-12-13
+
+### Fixed
+- **Mobile layout for all addon UI**: added viewport metas and responsive rules so popup, dashboard, onboarding, and intervention overlays scale to phone widths instead of rendering squeezed desktop pages — dashboard stacks to one column with a wrapping header and scrollable modals, onboarding pads its card, the popup width is capped with `min(300px, 94vw)`, overlay type/breathing bubble are fluid (`clamp`/`min(..., vw)`), depth lines track `dvh`, and coarse pointers get 44px touch targets. Verified at 390px width with no horizontal overflow.
+
 ## [3.0.0] - 2026-12-13
 
 Major release: the persuasive redesign (guilt-framed time slider with haptics, streaks, boredom gate, Future Self Letter, per-site check-in interventions) plus short-form and overlay-UI hardening that was staged as 2.2.6/2.2.7. 2.2.7 was never published; this supersedes it.
