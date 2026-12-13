@@ -2,6 +2,11 @@
 
 All notable changes to the Anchor extension will be documented in this file.
 
+## [2.2.7] - 2026-12-13
+
+### Fixed
+- **Vibrate console warnings**: `buzz()` now fails closed — it only calls `navigator.vibrate` within 5s of a real gesture inside the frame *and* with transient user activation active, so timer-driven buzzes no longer log "Blocked call to navigator.vibrate" (slider drags and typing still buzz). Note: 2.2.6 was already uploaded to AMO when this was caught, hence the quick 2.2.7.
+
 ## [2.2.6] - 2026-12-13
 
 ### Added

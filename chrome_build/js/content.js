@@ -145,12 +145,20 @@ function pauseSiteMedia() {
 var hapticsEnabled = true;
 var visitStartedAt = null;
 
+var lastUserGestureAt = 0;
+['pointerdown', 'keydown', 'touchstart', 'click', 'input'].forEach(function(evt) {
+    window.addEventListener(evt, function() { lastUserGestureAt = Date.now(); }, {capture: true, passive: true});
+});
+
 function buzz(pattern) {
     try {
         if (!hapticsEnabled || typeof navigator === 'undefined' || !navigator.vibrate) return;
-        // Chrome blocks vibrate without user activation and warns in the console.
-        // Slider drags, clicks, and typing carry transient activation; timers do not.
-        if (navigator.userActivation && !navigator.userActivation.isActive) return;
+        // Chrome blocks vibrate without transient user activation in this frame
+        // and warns in the console. Require a fresh, real gesture in THIS frame
+        // (slider drags, clicks, typing) — timer-driven buzzes stay silent.
+        // Fail closed when the UserActivation API is unavailable.
+        if (Date.now() - lastUserGestureAt > 5000) return;
+        if (!navigator.userActivation || !navigator.userActivation.isActive) return;
         navigator.vibrate(pattern);
     } catch (e) {}
 }
