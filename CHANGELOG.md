@@ -2,7 +2,9 @@
 
 All notable changes to the Anchor extension will be documented in this file.
 
-## [2.2.7] - 2026-12-13
+## [3.0.0] - 2026-12-13
+
+Major release: the persuasive redesign (guilt-framed time slider with haptics, streaks, boredom gate, Future Self Letter, per-site check-in interventions) plus short-form and overlay-UI hardening that was staged as 2.2.6/2.2.7. 2.2.7 was never published; this supersedes it.
 
 ### Fixed
 - **Vibrate console warnings**: `buzz()` now fails closed — it only calls `navigator.vibrate` within 5s of a real gesture inside the frame *and* with transient user activation active, so timer-driven buzzes no longer log "Blocked call to navigator.vibrate" (breath-phase, hourglass-arrival, and delay-complete buzzes were removed entirely; slider drags and typing still buzz from their gesture handlers). Note: 2.2.6 was already uploaded to AMO when this was caught, hence the quick 2.2.7.
