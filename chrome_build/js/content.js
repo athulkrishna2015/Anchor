@@ -28,6 +28,11 @@ var activeInnerScroller = null;
 var reInterventionTimerId = null;
 var lastReelMediaKey = null;
 var scrollCaptureAttached = false;
+// Capture our injected jQuery up front: host pages (or other extensions)
+// sometimes overwrite window.$/window.jQuery after injection, which would
+// silently break every $() call below if we kept resolving the global.
+var anchorJQuery = (typeof jQuery !== 'undefined') ? jQuery : null;
+function $a(sel) { return anchorJQuery ? anchorJQuery(sel) : $(sel); }
 
 function isFirefoxEnv() {
     return typeof browser !== 'undefined' && browser.runtime && typeof browser.runtime.sendMessage === 'function';
@@ -36,13 +41,23 @@ function isFirefoxEnv() {
 // chrome.runtime.sendMessage uses a callback in Chrome; in Firefox the
 // browser.* promise form is the reliable path (callbacks may never fire
 // while the background event page is waking up). Normalize both here.
-function extSendMessage(message, callback) {
+function extSendMessage(message, callback, timeoutMs) {
     var done = false;
+    var timer = null;
     function finish(response) {
         if (done) return;
         done = true;
+        if (timer) { clearTimeout(timer); timer = null; }
         if (callback) callback(response);
     }
+    // Safety net: UI flows (slider/decision) wait on these replies to fade
+    // the overlay and start the sink. A silently dropped reply (background
+    // worker asleep/killed mid-message) must never strand the user there,
+    // so answer with undefined after a timeout and let callers proceed.
+    timer = setTimeout(function() {
+        console.warn('Anchor: sendMessage timed out (' + (message && message.type) + '), proceeding without reply.');
+        finish(undefined);
+    }, (typeof timeoutMs === 'number' && timeoutMs > 0) ? timeoutMs : 4000);
     try {
         if (isFirefoxEnv()) {
             var promise = browser.runtime.sendMessage(message);
@@ -240,7 +255,10 @@ function getReelMediaKey() {
 var init = function(){
 
 	if (anchorDomInitialized) return;
-	anchorDomInitialized = true;
+	// NOTE: anchorDomInitialized is only set after the DOM below is built.
+	// Setting it up front meant a single throw left the sink dead for the
+	// whole page lifetime with no way to retry — the root cause of the
+	// intermittent "addon does nothing after the slider" reports.
 
 	if ('scrollRestoration' in history) {
 		history.scrollRestoration = 'manual';
@@ -312,6 +330,9 @@ var init = function(){
                     if (ran) return;
                     ran = true;
                     ticking = false;
+                    try {
+                    if (!depthBottomPixel || !Number.isFinite(depthBottomPixel) || depthBottomPixel <= 0) return;
+                    if (depthStart === depthBottomPixel) return;
                     var s = getEffectiveScrollTop();
                     var docHeight = getEffectiveScrollHeight();
 
@@ -360,6 +381,11 @@ var init = function(){
                     var m = Math.round(s / 100) / 10;
                     $marker.find("span").text(m + 'm');
 
+                    } catch (e) {
+                        // A throwing scroll frame must never wedge 'ticking'
+                        // (it is already reset above) or kill the listener.
+                        console.error('Anchor: scroll frame failed:', e);
+                    }
                 };
                 if (window.requestAnimationFrame) window.requestAnimationFrame(runScrollFrame);
                 // Hidden/background tabs throttle or suspend requestAnimationFrame;
@@ -445,8 +471,13 @@ var init = function(){
         attachScrollListener();
     }
 
+    // DOM is in place and listeners are attached: from here on a re-entry
+    // must never duplicate .anchor/#anchor-blocker/listeners.
+    anchorDomInitialized = true;
+
     // Continuously poll for URL changes to handle SPA navigation
     setInterval(function() {
+      try {
         if (window.location.href !== lastUrl) {
             var wasReelMode = isReelMode;
             lastUrl = window.location.href;
@@ -491,6 +522,11 @@ var init = function(){
                 }
             }
         }
+      } catch (e) {
+        // One bad SPA navigation frame must never kill the poller: the sink
+        // would silently stop tracking feed/reel navigation for the page.
+        console.error('Anchor: SPA poll tick failed:', e);
+      }
     }, 500);
 
 };
@@ -654,19 +690,42 @@ function runAnchorIntervention(settings, onComplete) {
         }
     }
 
+    // Single, guarded completion path for every "let me in" exit. The sink
+    // (via onComplete -> init) and the re-intervention timer must start even
+    // if the background reply is lost or slow — otherwise the addon looks
+    // dead for the rest of the page right after the slider.
+    var interventionFinished = false;
+    function finishIntervention() {
+        if (interventionFinished) return;
+        interventionFinished = true;
+        try { if (usesBodyLock) $a("body").removeClass("anchor-active"); } catch (e) {}
+        try { overlay.css("opacity", "0"); } catch (e) {}
+        setTimeout(function() {
+            try { overlay.remove(); } catch (e) {}
+            try { resumeSiteMedia(); } catch (e) {}
+            try { onComplete(); } catch (e) {
+                console.error('Anchor: completion step failed:', e);
+            }
+            // Last-resort recovery: if the sink never actually appeared
+            // (init threw, or onComplete was a no-op in this flow), retry
+            // it once shortly after — better a late sink than a dead page.
+            setTimeout(function() {
+                try {
+                    if (!document.querySelector('.anchor') && !document.querySelector('#anchor-overlay') && settings.sinkingEnabled !== false && !settings.isReIntervention) {
+                        init();
+                    }
+                } catch (e) { console.error('Anchor: sink recovery failed:', e); }
+            }, 1200);
+        }, 500);
+    }
+
     function handleProceed() {
         if (settings.anchorBypassMode === 'cooldown' && settings.reInterventionEnabled !== false) {
             showCooldownDecisionScreen();
         } else {
             logAttempt('opened');
-            extSendMessage({type: "bypassSuccess"}, function(response) {
-                if (usesBodyLock) $("body").removeClass("anchor-active");
-                overlay.css("opacity", "0");
-                setTimeout(function() {
-                    overlay.remove();
-                    resumeSiteMedia();
-                    onComplete();
-                }, 500);
+            extSendMessage({type: "bypassSuccess"}, function() {
+                finishIntervention();
             });
         }
     }
@@ -781,24 +840,21 @@ function runAnchorIntervention(settings, onComplete) {
 
         cancelBtn.click(handleCancel);
         proceedBtn.click(function() {
+            // Disable immediately: a double-click (or a slow background reply)
+            // must not fire the completion path twice.
+            proceedBtn.prop('disabled', true);
             let selectedMins = parseInt(slider.val());
             logAttempt('opened');
-            
+
             // The visit window and the next check-in use the same selected duration.
             settings.anchorBypassTime = selectedMins;
             settings.reInterventionInterval = selectedMins;
-            
+
             extSendMessage({
-                type: "bypassSuccessCustom", 
+                type: "bypassSuccessCustom",
                 durationMinutes: selectedMins
-            }, function(response) {
-                if (usesBodyLock) $("body").removeClass("anchor-active");
-                overlay.css("opacity", "0");
-                setTimeout(function() {
-                    overlay.remove();
-                    resumeSiteMedia();
-                    onComplete();
-                }, 500);
+            }, function() {
+                finishIntervention();
             });
         });
     }
