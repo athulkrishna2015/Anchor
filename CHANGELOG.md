@@ -2,6 +2,11 @@
 
 All notable changes to the Anchor extension will be documented in this file.
 
+## [4.0.1] - 2026-12-18
+
+### Fixed
+- **Intermittent dead addon after the time slider**: if the background reply to the slider's Continue was lost (MV3 worker asleep/killed mid-message), the overlay never faded and the sink/re-intervention timer never started. Messaging now times out safely and proceeds, completion runs through a single guarded `finishIntervention()` with a sink-recovery retry, `init()` only marks itself initialized after its DOM/listeners succeed (so a one-time failure stays retryable instead of bricking the page), scroll/SPA ticks are error-isolated, Continue disables on first click, and our injected jQuery is captured up front so page-side `$` replacement can't break the sink.
+
 ## [4.0.0] - 2026-12-14
 
 ### Fixed
