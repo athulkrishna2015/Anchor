@@ -2,6 +2,11 @@
 
 All notable changes to the Anchor extension will be documented in this file.
 
+## [4.0.2] - 2026-12-18
+
+### Fixed
+- Same code as 4.0.1 (post-slider hardening). 4.0.1 reached AMO but its signing workflow hit a transient download failure before attaching the signed XPI to the GitHub Release; 4.0.2 re-ships the identical fix with a complete release.
+
 ## [4.0.1] - 2026-12-18
 
 ### Fixed
