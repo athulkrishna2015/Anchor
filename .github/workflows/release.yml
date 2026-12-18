@@ -64,14 +64,36 @@ jobs:
             anchor_firefox_v*.xpi
             firefox_build/**
 
+      - name: Build release notes from the CHANGELOG section
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          ver="${GITHUB_REF#refs/tags/v}"
+          prev=$(gh api "repos/${GITHUB_REPOSITORY}/tags?per_page=100" --jq "[.[].name | select(test(\"^v[0-9]+\\\\.[0-9]+\\\\.[0-9]+$\"))] | sort_by(.[0:] | split(\".\") | map(tonumber)) | .[index(\"v$ver\") - 1] // \"\"")
+          printf 'Previous tag: %s\n' "${prev:-<none>}"
+          xpi_name=""
+          zip_name=$(ls anchor_chrome_v*.zip 2>/dev/null | head -n1 || true)
+          if [ -z "$zip_name" ]; then zip_name="[CHROMIUM_ZIP_FILENAME]"; fi
+          python3 tools/build_release_notes.py \
+            --version "$ver" \
+            --previous-version "$prev" \
+            --signed-xpi-name "$xpi_name" \
+            --chrome-zip-name "$zip_name" \
+            --output release-notes.md
+
       - name: Create GitHub Release (tags only)
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
+          name: Anchor v${{ github.ref_name }}
+          # body from the tagged CHANGELOG section (previous step).
+          # Never use generate_release_notes: it only dumps commit titles.
+          body_path: release-notes.md
           files: |
             anchor_chrome_v*.zip
             anchor_firefox_v*.xpi
-          generate_release_notes: true
           fail_on_unmatched_files: false
 
       - name: Sign & upload to Firefox Add-ons (AMO)
@@ -128,3 +150,14 @@ jobs:
           fi
           echo "Uploading $xpi to release ${{ github.ref_name }}"
           gh release upload "${{ github.ref_name }}" "$xpi" --clobber
+          ver="${GITHUB_REF#refs/tags/v}"
+          prev=$(gh api "repos/${GITHUB_REPOSITORY}/tags?per_page=100" --jq "[.[].name | select(test(\"^v[0-9]+\\\\.[0-9]+\\\\.[0-9]+$\"))] | sort_by(.[0:] | split(\".\") | map(tonumber)) | .[index(\"v$ver\") - 1] // \"\"")
+          zip_name=$(ls anchor_chrome_v*.zip 2>/dev/null | head -n1 || true)
+          if [ -z "$zip_name" ]; then zip_name="[CHROMIUM_ZIP_FILENAME]"; fi
+          python3 tools/build_release_notes.py \
+            --version "$ver" \
+            --previous-version "$prev" \
+            --signed-xpi-name "$(basename "$xpi")" \
+            --chrome-zip-name "$zip_name" \
+            --output release-notes.md >/dev/null
+          gh release edit "${{ github.ref_name }}" --notes-file release-notes.md

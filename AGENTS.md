@@ -10,11 +10,24 @@ To release (only when the user explicitly says to release):
 
 - Permission is single-use and immediate: a "release" said earlier in a long task does **not** carry over after fixes, verification, or corrections intervene. In that case stop before tagging and wait for a fresh explicit go-ahead in a new message. When in doubt, do not release.
 
-1. Bump `chrome_build/manifest.json` `version` (AMO rejects reused versions) and update `CHANGELOG.md`.
+1. Bump `chrome_build/manifest.json` `version` (AMO rejects reused versions) and update `CHANGELOG.md`. The tagged release's GitHub description is generated from that exact `## [X.Y.Z]` section by `tools/build_release_notes.py`; never use GitHub auto-generated commit notes for a real release.
 2. Commit and push to `master`.
 3. Tag and push: `git tag vX.Y.Z && git push origin vX.Y.Z` — the tag must match the manifest version or the workflow fails.
 4. Watch the run: `gh run watch` (or `gh run list --workflow "Release & Firefox"`).
-5. Verify afterwards: `gh release view vX.Y.Z` shows the Chrome zip, the unsigned Firefox build, **and** the signed XPI asset; the AMO sign step succeeded (or warned "already on AMO" for a pre-published version).
+5. Verify afterwards: `gh release view vX.Y.Z` shows the Chrome zip, the unsigned Firefox build, **and** the signed XPI asset; the AMO sign step succeeded (or warned "already on AMO" for a pre-published version). Also verify the release body follows the standard structure below.
+
+### Release description style (required)
+
+Use this exact section order; omit empty/optional sections rather than adding filler:
+
+1. **Highlights** — 1–3 user-facing bullets; skip for tiny maintenance releases.
+2. **Action Required** — only when the CHANGELOG explicitly reports a breaking change, new permission, migration, reset, or manual step.
+3. **What's Changed** — only non-empty Keep a Changelog groups, in this order: `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, `Security`.
+4. **Upgrade Notes** — state whether settings/data carry over automatically and whether any permission/migration prompt is expected.
+5. **Installation** — Firefox Add-ons (recommended), signed XPI manual install via `about:addons`, and Chrome/Chromium unpacked ZIP via `chrome://extensions`.
+6. **Full Changelog** — previous-tag compare link plus the current tag link.
+
+Tone rules: end-user benefit first; one crisp sentence per bullet (aim under 140 characters); bold the subject when a category has 3+ bullets; no commit dumps, emojis, filler introductions, invented issue numbers/dates/compatibility claims, or speculative fixes. Internal refactors/library bumps belong in `CHANGELOG.md` only when they affect permissions, behavior, compatibility, or upgrade action. `tools/build_release_notes.py` enforces this shape from the tagged CHANGELOG section; keep its output as the release body.
 
 Notes:
 
