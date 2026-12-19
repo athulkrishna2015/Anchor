@@ -784,6 +784,7 @@
                 <li class="active" data-section="overview"><span class="nav-icon">📊</span> Overview</li>
                 <li data-section="customize"><span class="nav-icon">⚙️</span> Customize</li>
                 <li data-section="block"><span class="nav-icon">✋</span> Block</li>
+                <li data-section="logs"><span class="nav-icon">🪵</span> Logs</li>
             </ul>
             <div class="header-right">
                 <span id="extension-version" class="header-link" style="cursor:default;"></span>
@@ -1195,6 +1196,25 @@
                 <div class="empty-illustration">🧘‍♀️</div>
                 <div class="empty-title">Block distracting websites</div>
                 <div class="empty-desc">Set up manual or scheduled blocking, whatever works best for you.</div>
+            </div>
+        </div>
+
+        <!-- ================= SECTION 5: LOGS ================= -->
+        <div class="section-card" id="sec-logs">
+            <h1 class="section-title">Logs</h1>
+            <p class="section-desc">Anchor records interventions, slider sets, navigation, and errors so you can share them when something goes wrong. Logs are kept locally and capped at 300 entries.</p>
+
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; flex-wrap:wrap; gap:10px;">
+                <div id="logs-count" style="font-size:13px; color:var(--text-muted);">0 entries</div>
+                <div style="display:flex; gap:8px;">
+                    <button class="btn-action" id="btn-logs-refresh">Refresh</button>
+                    <button class="btn-action" id="btn-logs-export">Export JSON</button>
+                    <button class="btn-action" id="btn-logs-clear" style="color:#ef4444; border:1px solid #ef4444;">Clear</button>
+                </div>
+            </div>
+
+            <div id="logs-list" style="background:var(--bg-card); border:1px solid var(--border-color); border-radius:10px; max-height:520px; overflow:auto; font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:12px;">
+                <div style="padding:16px; color:var(--text-muted); text-align:center;">No logs yet. Open Anchor on a target site or use the slider to generate entries.</div>
             </div>
         </div>
 

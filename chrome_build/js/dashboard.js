@@ -15,6 +15,10 @@ $(document).ready(function() {
         $("#details-view").hide();
         $(".section-card").removeClass("active");
         $("#sec-" + sectionId).addClass("active");
+
+        if (sectionId === 'logs') {
+            loadLogs();
+        }
     });
 
     $("#brand-logo").click(function() {
@@ -25,6 +29,14 @@ $(document).ready(function() {
     try {
         $("#extension-version").text("v" + chrome.runtime.getManifest().version);
     } catch(e) {}
+
+    // UI log helper (dashboard context): sends to background for storage.
+    function anchorLogUI(level, msg, ctx) {
+        try {
+            chrome.runtime.sendMessage({type: "batchLogs", logs: [{t: Date.now(), l: level, m: String(msg || ''), c: String(ctx || '')}]});
+        } catch(e) {}
+    }
+    anchorLogUI('ui', 'dashboard.open', document.referrer || '(none)');
 
     function displayDomain(site) {
         var first = String(site || '').replace(/^www\./, '').replace(/^m\./, '').split('.')[0];
@@ -404,6 +416,72 @@ $(document).ready(function() {
             showToast();
         });
     }
+
+    // --- Logs view ---
+    function loadLogs() {
+        $("#logs-list").html('<div style="padding:12px; color:var(--text-muted);">Loading…</div>');
+        chrome.runtime.sendMessage({type: "getLogs"}, function(response) {
+            var logs = (response && response.logs) || [];
+            $("#logs-count").text(logs.length + " entr" + (logs.length === 1 ? "y" : "ies"));
+            renderLogs(logs);
+        });
+    }
+
+    function formatLog(entry) {
+        var d = new Date(Number(entry.t));
+        var time = d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', second: '2-digit'});
+        var level = String(entry.l || 'info');
+        var cls = 'log-' + level;
+        var msg = String(entry.m || '');
+        var ctx = String(entry.c || '');
+        var ctxPart = ctx ? (' <span style="color:var(--text-muted); font-weight:600;">[' + escapeHtml(ctx) + ']</span>') : '';
+        var color = level === 'error' ? '#ef4444' : (level === 'saved' ? '#48bb78' : (level === 'opened' ? '#f6ad55' : '#cbd5e1'));
+        return '<div class="log-entry" style="padding:8px 12px; border-bottom:1px solid var(--border-color); display:flex; gap:10px; align-items:flex-start;">' +
+            '<span style="color:' + color + '; font-weight:700; min-width:64px;">' + escapeHtml(level) + '</span>' +
+            '<span style="color:var(--text-dark); min-width:110px; display:inline-block;">' + escapeHtml(time) + '</span>' +
+            '<span style="color:var(--text-main);">' + escapeHtml(msg) + ctxPart + '</span>' +
+            '</div>';
+    }
+
+    function escapeHtml(s) {
+        return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    }
+
+    function renderLogs(logs) {
+        var container = $("#logs-list");
+        if (logs.length === 0) {
+            container.html('<div style="padding:16px; color:var(--text-muted); text-align:center;">No logs yet. Open Anchor on a target site or use the slider to generate entries.</div>');
+            return;
+        }
+        // Newest first
+        var html = logs.slice().reverse().map(formatLog).join('');
+        container.html(html);
+    }
+
+    $("#btn-logs-refresh").click(function() { loadLogs(); });
+
+    $("#btn-logs-export").click(function() {
+        chrome.runtime.sendMessage({type: "getLogs"}, function(response) {
+            var logs = (response && response.logs) || [];
+            var blob = new Blob([JSON.stringify({exportedAt: Date.now(), count: logs.length, logs: logs}, null, 2)], {type: 'application/json'});
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement('a');
+            a.href = url;
+            a.download = 'anchor-logs-' + new Date().toISOString().slice(0,10) + '.json';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        });
+    });
+
+    $("#btn-logs-clear").click(function() {
+        if (!confirm("Clear all Anchor logs? This cannot be undone.")) return;
+        chrome.runtime.sendMessage({type: "batchLogs", logs: [], clear: true}, function() {
+            loadLogs();
+            showToast();
+        });
+    });
 
     // Handle clicking a website item to show Details View SPA screen
     $(document).on("click", ".website-item", function() {

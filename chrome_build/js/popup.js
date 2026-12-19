@@ -3,6 +3,14 @@ $(document).ready(function() {
         $("#extension-version").text("v" + chrome.runtime.getManifest().version);
     } catch(e) {}
 
+    // UI log helper (popup context): sends to background for storage.
+    function anchorLogUI(level, msg, ctx) {
+        try {
+            chrome.runtime.sendMessage({type: "batchLogs", logs: [{t: Date.now(), l: level, m: String(msg || ''), c: String(ctx || '')}]});
+        } catch(e) {}
+    }
+    anchorLogUI('ui', 'popup.open', document.referrer || '(none)');
+
     function listHasDomain(list, domain) {
         return (list || []).some(function(ex) {
             var e = String(ex || '').trim().toLowerCase().replace(/^www\./, '').replace(/\.+$/, '');

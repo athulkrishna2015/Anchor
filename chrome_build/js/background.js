@@ -1,7 +1,24 @@
 var bypassedTabs = {}; // tabId -> expiry timestamp; mirrored to storage so bypasses survive service-worker restarts
 var BYPASSED_TABS_KEY = 'anchor_bypassed_tabs';
 var ONCE_MODE_BYPASS_MS = 12 * 60 * 60 * 1000;
+var LOG_MAX = 300;
+var LOG_KEY = 'anchor_logs';
 var logQueue = Promise.resolve();
+
+// Append a bounded log entry (capped at LOG_MAX) so bugs can be traced
+// across page/background/popup lifetimes. Never throws.
+function anchorLog(level, msg, ctx) {
+    try {
+        var entry = {t: Date.now(), l: level, m: String(msg || ''), c: String(ctx || '')};
+        chrome.storage.local.get([LOG_KEY], function(r) {
+            var logs = r && r[LOG_KEY] && Array.isArray(r[LOG_KEY]) ? r[LOG_KEY] : [];
+            logs.push(entry);
+            if (logs.length > LOG_MAX) logs = logs.slice(logs.length - LOG_MAX);
+            var set = {}; set[LOG_KEY] = logs;
+            chrome.storage.local.set(set);
+        });
+    } catch (e) {}
+}
 
 function normalizeDomain(host) {
     if (!host || typeof host !== 'string') return '';
@@ -98,6 +115,7 @@ chrome.runtime.onMessage.addListener(
         try {
             domain = normalizeDomain(new URL(sender.tab.url).hostname);
         } catch(e) {}
+        anchorLog('info', 'bypassSuccess', domain || '(unknown)');
 
         chrome.storage.local.get(['anchorBypassMode', 'anchorBypassTime'], function(result) {
             let mode = result.anchorBypassMode || 'cooldown';
@@ -153,6 +171,7 @@ chrome.runtime.onMessage.addListener(
             sendResponse({ success: false });
             return;
         }
+        anchorLog(action === 'saved' ? 'saved' : 'opened', 'attempt', domain);
         // Serialize read-modify-write so concurrent tabs cannot lose increments,
         // and prune the log so it can never grow past the storage quota.
         logQueue = logQueue.then(function() {
@@ -398,6 +417,34 @@ chrome.runtime.onMessage.addListener(
         });
       });
       return true;
+    }
+
+    if (request.type === "getLogs") {
+        chrome.storage.local.get([LOG_KEY], function(r) {
+            var logs = r && r[LOG_KEY] && Array.isArray(r[LOG_KEY]) ? r[LOG_KEY] : [];
+            sendResponse({ logs: logs });
+        });
+        return true;
+    }
+
+    if (request.type === "batchLogs") {
+        try {
+            var logs = request.logs || [];
+            if (!Array.isArray(logs)) logs = [];
+            if (request.clear) {
+                chrome.storage.local.set({ [LOG_KEY]: [] }, function() { sendResponse({ success: true }); });
+                return true;
+            }
+            chrome.storage.local.get([LOG_KEY], function(r) {
+                var all = r && r[LOG_KEY] && Array.isArray(r[LOG_KEY]) ? r[LOG_KEY] : [];
+                all.push.apply(all, logs);
+                if (all.length > LOG_MAX) all = all.slice(all.length - LOG_MAX);
+                var set = {}; set[LOG_KEY] = all;
+                chrome.storage.local.set(set);
+            });
+        } catch (e) {}
+        sendResponse({ success: true });
+        return true;
     }
 });
 

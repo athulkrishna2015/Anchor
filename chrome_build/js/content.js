@@ -34,6 +34,31 @@ var scrollCaptureAttached = false;
 var anchorJQuery = (typeof jQuery !== 'undefined') ? jQuery : null;
 function $a(sel) { return anchorJQuery ? anchorJQuery(sel) : $(sel); }
 
+// --- Client-side log buffer (survives within a page; flushes to background) ---
+var anchorLogBuffer = [];
+var ANCHOR_LOG_MAX = 80;
+var anchorLogFlushing = false;
+function anchorLog(level, msg, ctx) {
+    try {
+        anchorLogBuffer.push({t: Date.now(), l: level, m: String(msg || ''), c: String(ctx || '')});
+        if (anchorLogBuffer.length > ANCHOR_LOG_MAX) anchorLogBuffer = anchorLogBuffer.slice(anchorLogBuffer.length - ANCHOR_LOG_MAX);
+        if (!anchorLogFlushing) flushAnchorLogs();
+    } catch (e) {}
+}
+function flushAnchorLogs() {
+    if (anchorLogFlushing) return;
+    if (anchorLogBuffer.length === 0) return;
+    anchorLogFlushing = true;
+    var batch = anchorLogBuffer.splice(0, anchorLogBuffer.length);
+    extSendMessage({type: "batchLogs", logs: batch}, function() {
+        anchorLogFlushing = false;
+        if (anchorLogBuffer.length > 0) flushAnchorLogs();
+    });
+}
+// Timer-based flush so logs survive even if the page navigates away before
+// an explicit flush completes.
+setInterval(flushAnchorLogs, 5000);
+
 function isFirefoxEnv() {
     return typeof browser !== 'undefined' && browser.runtime && typeof browser.runtime.sendMessage === 'function';
 }
@@ -255,6 +280,7 @@ function getReelMediaKey() {
 var init = function(){
 
 	if (anchorDomInitialized) return;
+	anchorLog('info', 'init.start', window.location.href);
 	// NOTE: anchorDomInitialized is only set after the DOM below is built.
 	// Setting it up front meant a single throw left the sink dead for the
 	// whole page lifetime with no way to retry — the root cause of the
@@ -473,15 +499,18 @@ var init = function(){
 
     // DOM is in place and listeners are attached: from here on a re-entry
     // must never duplicate .anchor/#anchor-blocker/listeners.
+    anchorLog('info', 'init.done', window.location.href);
     anchorDomInitialized = true;
 
     // Continuously poll for URL changes to handle SPA navigation
     setInterval(function() {
       try {
         if (window.location.href !== lastUrl) {
+            var prevUrl = lastUrl;
             var wasReelMode = isReelMode;
             lastUrl = window.location.href;
             isReelMode = checkReelMode();
+            anchorLog('nav', 'spa', prevUrl + ' -> ' + window.location.href);
 
             if (isReelMode && wasReelMode) {
                 if (visitedReels.length > 1 && window.location.href === visitedReels[visitedReels.length - 2]) {
@@ -698,6 +727,7 @@ function runAnchorIntervention(settings, onComplete) {
     function finishIntervention() {
         if (interventionFinished) return;
         interventionFinished = true;
+        anchorLog('intervention', 'finish', settings.isReIntervention ? 'reintervention' : 'anchor');
         try { if (usesBodyLock) $a("body").removeClass("anchor-active"); } catch (e) {}
         try { overlay.css("opacity", "0"); } catch (e) {}
         setTimeout(function() {
@@ -1278,6 +1308,7 @@ function runAnchorIntervention(settings, onComplete) {
 
 function runReIntervention(settings) {
     if ($("#anchor-overlay").length > 0) return;
+    anchorLog('reintervention', 'start', window.location.href);
     // Pure overlay: leave the page, its scroll position and its video alone.
     // Only pause media while the check-in is visible; never re-init the sink.
     pauseSiteMedia();
