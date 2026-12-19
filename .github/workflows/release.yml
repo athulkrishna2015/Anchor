@@ -87,7 +87,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          name: Anchor v${{ github.ref_name }}
+          name: Anchor ${{ github.ref_name }}
           # body from the tagged CHANGELOG section (previous step).
           # Never use generate_release_notes: it only dumps commit titles.
           body_path: release-notes.md
