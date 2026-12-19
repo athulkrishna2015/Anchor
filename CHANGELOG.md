@@ -2,6 +2,11 @@
 
 All notable changes to the Anchor extension will be documented in this file.
 
+## [4.0.3] - 2026-12-19
+
+### Added
+- **Update notifications**: after an automatic Chrome/Firefox update, Anchor shows a one-time "What's new in vX.Y.Z" link to the GitHub release the next time you open the popup or dashboard, so you learn about the new release without a forced tab opening. Dismiss it or open the release notes and it won't show again for that version.
+
 ## [4.0.2] - 2026-12-18
 
 ### Fixed
