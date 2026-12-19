@@ -49,6 +49,7 @@ Notes:
 - Always namespace Anchor's jQuery scroll handler (`scroll.anchorSink`); never `$(window).off('scroll')` — that removes the host site's handlers.
 - `init()` must stay idempotent (`anchorDomInitialized` guard); track inner feed scrollers via the capture-phase listener (`activeInnerScroller`) for Reddit/X/Instagram-style feeds.
 - Per-tab bypasses are persisted in storage (`anchor_bypassed_tabs`), since MV3 background workers are killed when idle; stats logging goes through the serialized `logQueue` in `background.js`.
+- Update notifications: `chrome.runtime.onInstalled` (`reason === "update"`) sets a one-time `anchor_update_show_whatsnew` flag plus `anchor_update_*_version` in storage; the popup and dashboard show a "What's new in vX.Y.Z" link to the GitHub release until the user dismisses or clicks it (`anchor_seen_version`). Never force-open a tab on update.
 - Haptics go through `buzz()`/`buzzSteps()` in `content.js` (gated by `anchorHaptics`, default on). Only call `buzz()` from real gesture handlers (slider/input events) — never from timers: Chrome blocks `navigator.vibrate` without transient activation and warns in the console, and some browsers' `userActivation.isActive` cannot be trusted alone (fail closed on both a fresh in-frame gesture timestamp and `isActive`). The slider must buzz once per minute stepped and keep the time-cost equivalents text in sync.
 
 ## Testing

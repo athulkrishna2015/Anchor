@@ -130,6 +130,33 @@ $(document).ready(function() {
         });
     });
 
+    // One-time "What's new" notice after an automatic update.
+    chrome.storage.local.get(['anchor_update_show_whatsnew', 'anchor_update_current_version', 'anchor_update_previous_version'], function(result) {
+        if (result.anchor_update_show_whatsnew && result.anchor_update_current_version) {
+            let ver = result.anchor_update_current_version;
+            let prev = result.anchor_update_previous_version || '';
+            $("#anchor-update-version").text("v" + ver + (prev ? " (was v" + prev + ")" : ""));
+            $("#anchor-update-link").attr("href", "https://github.com/athulkrishna2015/Anchor/releases/tag/v" + ver);
+            $("#anchor-update-notice").show();
+
+            $("#anchor-update-dismiss").click(function() {
+                chrome.storage.local.set({
+                    anchor_update_show_whatsnew: false,
+                    anchor_seen_version: ver
+                });
+                $("#anchor-update-notice").hide();
+            });
+
+            // Clicking the release notes also counts as "seen".
+            $("#anchor-update-link").one('click', function() {
+                chrome.storage.local.set({
+                    anchor_update_show_whatsnew: false,
+                    anchor_seen_version: ver
+                });
+            });
+        }
+    });
+
     // Open Dashboard Button
     $("#btn-dashboard").click(function() {
         if (chrome.runtime.openOptionsPage) {

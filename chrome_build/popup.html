@@ -129,6 +129,13 @@
         <button class="toggle-btn" id="btn-quick-toggle">Exclude website</button>
     </div>
 
+    <!-- One-time "What's new" notice shown after an automatic update. -->
+    <div id="anchor-update-notice" style="display:none; border-top:1px solid #27272a; padding-top:16px; margin-top:16px; text-align:center;">
+        <div style="font-size:12px; color:#71717a; margin-bottom:6px;">What's new in <span id="anchor-update-version"></span></div>
+        <a id="anchor-update-link" href="#" style="font-size:12px; color:#06b6d4; text-decoration:underline;">View release notes ↗</a>
+        <button id="anchor-update-dismiss" style="font-size:11px; color:#a1a1aa; background:transparent; border:none; cursor:pointer; margin-left:10px; padding:0;">Dismiss</button>
+    </div>
+
     <script src="jquery-3.7.1.min.js"></script>
     <script src="js/popup.js"></script>
 </body>

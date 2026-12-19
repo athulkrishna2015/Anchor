@@ -458,6 +458,24 @@ chrome.runtime.onInstalled.addListener(function(details) {
         }
     });
 
+    // After an automatic Chrome/Firefox update, surface a one-time "What's
+    // new" notice the next time the user opens Anchor, so they learn about
+    // the new release without a forced tab opening on every update.
+    if (details.reason === "update") {
+        let previous = details.previousVersion || '';
+        let current = chrome.runtime.getManifest().version;
+        chrome.storage.local.get(['anchor_seen_version'], function(result) {
+            let seen = result.anchor_seen_version || '';
+            if (previous && previous !== current && seen !== current) {
+                chrome.storage.local.set({
+                    anchor_update_previous_version: previous,
+                    anchor_update_current_version: current,
+                    anchor_update_show_whatsnew: true
+                });
+            }
+        });
+    }
+
     if (details.reason === "install") {
         chrome.tabs.create({url: chrome.runtime.getURL("onboarding.html")});
     }
