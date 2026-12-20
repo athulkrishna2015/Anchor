@@ -61,6 +61,29 @@ $(document).ready(function() {
         return Math.min(max, Math.max(min, n));
     }
 
+    function isWithinFocusSchedule(schedEnabled, schedStart, schedEnd, rawDays) {
+        if (!schedEnabled) return false;
+        let scheduleDays = [0, 1, 2, 3, 4, 5, 6];
+        if (Array.isArray(rawDays)) {
+            let validDays = rawDays.filter(function(d) {
+                return Number.isInteger(d) && d >= 0 && d <= 6;
+            });
+            scheduleDays = (rawDays.length === 0) ? [] : (validDays.length ? validDays : [0, 1, 2, 3, 4, 5, 6]);
+        }
+        let now = new Date();
+        if (!scheduleDays.includes(now.getDay())) return false;
+        function toMins(v, fb) {
+            let pt = String(v || '').split(':');
+            let hh = parseInt(pt[0], 10), mm = parseInt(pt[1], 10);
+            if (!Number.isFinite(hh) || !Number.isFinite(mm) || hh < 0 || hh > 23 || mm < 0 || mm > 59) return fb;
+            return hh * 60 + mm;
+        }
+        let cur = now.getHours() * 60 + now.getMinutes();
+        let st = toMins(schedStart, 9 * 60);
+        let en = toMins(schedEnd, 17 * 60);
+        return (st <= en) ? (cur >= st && cur <= en) : (cur >= st || cur <= en);
+    }
+
     // Toast Save Notification
     let toastTimeout;
     function showToast() {
@@ -114,8 +137,9 @@ $(document).ready(function() {
     $("input, select, textarea").on("change input", function() {
         if (isStrictLocked) return;
 
-        // Skip saving from overrides modal inputs
+        // Skip saving from overrides modal inputs and operating mode selector (handled asynchronously below)
         if ($(this).closest('#domain-modal').length > 0 || $(this).closest('#scope-modal').length > 0) return;
+        if (this.id === 'setting--operating-mode') return;
 
         if ($(this).is("textarea") || ($(this).is("input") && $(this).attr("type") === "text")) {
             clearTimeout($(this).data("timeout"));
@@ -174,7 +198,7 @@ $(document).ready(function() {
         'exclusions', 'allowlist', 'operatingMode', 'closeTabOnLeave',
         'anchorBypassMode', 'anchorBypassTime',
         'reInterventionEnabled', 'reInterventionInterval',
-        'scheduleEnabled', 'scheduleStart', 'scheduleEnd', 'scheduleStrict',
+        'scheduleEnabled', 'scheduleStart', 'scheduleEnd', 'scheduleDays', 'scheduleStrict',
         'anchor_stats_total', 'anchor_stats_saved', 'anchor_stats_opened', 'anchor_attempts_log',
         'customDepth', 'scrollBuffer', 'reelLimit', 'reelBuffer', 'cpuSetting', 'anchorEnabled', 'anchorType', 'showDepthIndicator', 'anchorHaptics'
     ], function(result) {
@@ -224,31 +248,11 @@ $(document).ready(function() {
         if (schedEnabled) $("#schedule-sub-panel").css("display", "flex");
 
         // STRICT FOCUS SCHEDULE LOCK check
-        if (schedEnabled && schedStrict) {
-            let now = new Date();
-            let currentHours = now.getHours();
-            let currentMins = now.getMinutes();
-            let currentTimeVal = currentHours * 60 + currentMins;
-            
-            let startParts = schedStart.split(":");
-            let startTimeVal = parseInt(startParts[0]) * 60 + parseInt(startParts[1]);
-            
-            let endParts = schedEnd.split(":");
-            let endTimeVal = parseInt(endParts[0]) * 60 + parseInt(endParts[1]);
-            
-            let inSchedule = false;
-            if (startTimeVal <= endTimeVal) {
-                inSchedule = currentTimeVal >= startTimeVal && currentTimeVal <= endTimeVal;
-            } else {
-                inSchedule = currentTimeVal >= startTimeVal || currentTimeVal <= endTimeVal;
-            }
-            
-            if (inSchedule) {
-                isStrictLocked = true;
-                $("#strict-warning-banner").show();
-                $("input, select, textarea, button").prop("disabled", true);
-                $("#btn-back-to-overview").prop("disabled", false); // Keep navigation enabled
-            }
+        if (schedEnabled && schedStrict && isWithinFocusSchedule(schedEnabled, schedStart, schedEnd, result.scheduleDays)) {
+            isStrictLocked = true;
+            $("#strict-warning-banner").show();
+            $("input, select, textarea, button").prop("disabled", true);
+            $("#btn-back-to-overview, #btn-logs-refresh, #btn-logs-export, #anchor-update-dismiss").prop("disabled", false);
         }
 
         // Render Overview statistics
@@ -490,6 +494,8 @@ $(document).ready(function() {
 
         let capitalizedDomain = displayDomain(site);
         $("#detail-site-title").text(capitalizedDomain);
+        $("#detail-site-desc").text(`After using Anchor on ${capitalizedDomain} for a bit longer, you will see how your usage has changed over time.`);
+        $("#detail-site-24h-desc").text(`Attempts to open ${capitalizedDomain} within the last 24h where you decided not to continue.`);
         $("#detail-site-icon").empty().append($('<img>').attr('src', 'https://www.google.com/s2/favicons?sz=64&domain=' + encodeURIComponent(site)).attr('style', 'width:28px; height:28px; border-radius:4px; display:block;'));
 
         // Load stats for this website
@@ -570,6 +576,7 @@ $(document).ready(function() {
 
     // Customize app-specific modal controls
     $("#btn-open-site-modal").click(function() {
+        if (isStrictLocked) return;
         // Load settings and overrides for the active site
         let overrideKey = "domainSettings_" + activeDetailSite;
         chrome.storage.local.get(['anchorEnabled', 'anchorDuration', 'reInterventionEnabled', 'reInterventionInterval', 'reInterventionType', overrideKey], function(result) {
@@ -649,7 +656,7 @@ $(document).ready(function() {
             const durationSelect = $("#modal-override-anchor-duration").val();
             if (durationSelect === "custom") {
                 let customVal = parseInt($("#modal-override-anchor-duration-custom").val(), 10);
-                overrides.anchorDuration = Number.isFinite(customVal) ? Math.min(300, Math.max(21, customVal)) : 30;
+                overrides.anchorDuration = Number.isFinite(customVal) ? Math.min(300, Math.max(1, customVal)) : 30;
             } else {
                 overrides.anchorDuration = parseInt(durationSelect) || 6;
             }
@@ -679,6 +686,7 @@ $(document).ready(function() {
 
     // Domain Scope Modal Handlers
     $("#btn-detail-scope-dummy").click(function() {
+        if (isStrictLocked) return;
         let overrideKey = "domainSettings_" + activeDetailSite;
         chrome.storage.local.get([overrideKey], function(result) {
             let overrides = result[overrideKey] || {};
@@ -974,26 +982,13 @@ $(document).ready(function() {
             'exclusions', 'allowlist', 'operatingMode', 'closeTabOnLeave',
             'anchorBypassMode', 'anchorBypassTime',
             'reInterventionEnabled', 'reInterventionInterval',
-            'scheduleEnabled', 'scheduleStart', 'scheduleEnd', 'scheduleStrict',
+            'scheduleEnabled', 'scheduleStart', 'scheduleEnd', 'scheduleDays', 'scheduleStrict',
             'anchor_stats_total', 'anchor_stats_saved', 'anchor_stats_opened', 'anchor_attempts_log',
             'customDepth', 'scrollBuffer', 'reelLimit', 'reelBuffer', 'cpuSetting', 'anchorEnabled', 'anchorType', 'showDepthIndicator'
         ], function(result) {
             if (isStrictLocked) {
-                let inSched = true;
-                try {
-                    let nowD = new Date();
-                    let cur = nowD.getHours() * 60 + nowD.getMinutes();
-                    function toMins(v, fb) {
-                        let pt = String(v || '').split(':');
-                        let hh = parseInt(pt[0], 10), mm = parseInt(pt[1], 10);
-                        return (Number.isFinite(hh) && Number.isFinite(mm)) ? hh * 60 + mm : fb;
-                    }
-                    let st = toMins(result.scheduleStart, 9 * 60);
-                    let en = toMins(result.scheduleEnd, 17 * 60);
-                    inSched = (st <= en) ? (cur >= st && cur <= en) : (cur >= st || cur <= en);
-                    if (!result.scheduleEnabled) inSched = false;
-                } catch(e) {}
-                if (!inSched) { location.reload(); return; }
+                let inSched = isWithinFocusSchedule(result.scheduleEnabled, result.scheduleStart, result.scheduleEnd, result.scheduleDays);
+                if (!inSched || !result.scheduleStrict) { location.reload(); return; }
             }
             let activeMode = result.operatingMode || 'allowlist';
             let exclusions = result.exclusions || [];

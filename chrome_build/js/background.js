@@ -4,19 +4,34 @@ var ONCE_MODE_BYPASS_MS = 12 * 60 * 60 * 1000;
 var LOG_MAX = 300;
 var LOG_KEY = 'anchor_logs';
 var logQueue = Promise.resolve();
+var anchorLogQueue = Promise.resolve();
+var bypassQueue = Promise.resolve();
+
+function appendAnchorLogs(entries, clear) {
+    anchorLogQueue = anchorLogQueue.then(function() {
+        return new Promise(function(resolve) {
+            if (clear) {
+                chrome.storage.local.set({ [LOG_KEY]: [] }, function() { resolve(); });
+                return;
+            }
+            chrome.storage.local.get([LOG_KEY], function(r) {
+                var logs = r && r[LOG_KEY] && Array.isArray(r[LOG_KEY]) ? r[LOG_KEY] : [];
+                if (entries && entries.length) logs.push.apply(logs, entries);
+                if (logs.length > LOG_MAX) logs = logs.slice(logs.length - LOG_MAX);
+                var set = {}; set[LOG_KEY] = logs;
+                chrome.storage.local.set(set, function() { resolve(); });
+            });
+        });
+    }).catch(function() {});
+    return anchorLogQueue;
+}
 
 // Append a bounded log entry (capped at LOG_MAX) so bugs can be traced
 // across page/background/popup lifetimes. Never throws.
 function anchorLog(level, msg, ctx) {
     try {
         var entry = {t: Date.now(), l: level, m: String(msg || ''), c: String(ctx || '')};
-        chrome.storage.local.get([LOG_KEY], function(r) {
-            var logs = r && r[LOG_KEY] && Array.isArray(r[LOG_KEY]) ? r[LOG_KEY] : [];
-            logs.push(entry);
-            if (logs.length > LOG_MAX) logs = logs.slice(logs.length - LOG_MAX);
-            var set = {}; set[LOG_KEY] = logs;
-            chrome.storage.local.set(set);
-        });
+        appendAnchorLogs([entry], false);
     } catch (e) {}
 }
 
@@ -50,17 +65,26 @@ function mergeBypassedTabs(saved) {
     });
 }
 
-function persistBypassedTabs() {
-    chrome.storage.local.get([BYPASSED_TABS_KEY], function(result) {
-        var merged = (result && result[BYPASSED_TABS_KEY]) || {};
-        var now = Date.now();
-        Object.keys(merged).forEach(function(k) { if (!(merged[k] > now)) delete merged[k]; });
-        Object.keys(bypassedTabs).forEach(function(k) {
-            if (bypassedTabs[k] > now) merged[k] = bypassedTabs[k];
-            else delete bypassedTabs[k];
+function persistBypassedTabs(removedTabId) {
+    bypassQueue = bypassQueue.then(function() {
+        return new Promise(function(resolve) {
+            chrome.storage.local.get([BYPASSED_TABS_KEY], function(result) {
+                var merged = (result && result[BYPASSED_TABS_KEY]) || {};
+                var now = Date.now();
+                if (removedTabId !== undefined) {
+                    delete merged[removedTabId];
+                    delete merged[String(removedTabId)];
+                }
+                Object.keys(merged).forEach(function(k) { if (!(merged[k] > now)) delete merged[k]; });
+                Object.keys(bypassedTabs).forEach(function(k) {
+                    if (bypassedTabs[k] > now) merged[k] = bypassedTabs[k];
+                    else delete bypassedTabs[k];
+                });
+                chrome.storage.local.set({ [BYPASSED_TABS_KEY]: merged }, function() { resolve(); });
+            });
         });
-        chrome.storage.local.set({ [BYPASSED_TABS_KEY]: merged });
-    });
+    }).catch(function() {});
+    return bypassQueue;
 }
 
 function rememberBypass(tabId, expiry) {
@@ -70,10 +94,8 @@ function rememberBypass(tabId, expiry) {
 }
 
 chrome.tabs.onRemoved.addListener(function(tabId) {
-    if (bypassedTabs[tabId] !== undefined) {
-        delete bypassedTabs[tabId];
-        persistBypassedTabs();
-    }
+    delete bypassedTabs[tabId];
+    persistBypassedTabs(tabId);
 });
 
 chrome.runtime.onMessage.addListener(
@@ -225,196 +247,238 @@ chrome.runtime.onMessage.addListener(
       let cooldownKey = "cooldown_" + domain;
       let domainSettingsKey = "domainSettings_" + domain;
 
-      chrome.storage.local.get(null, function(result) {
+      let fastKeys = [
+          'status', 'operatingMode', 'exclusions', 'allowlist',
+          'scheduleEnabled', 'scheduleStart', 'scheduleEnd', 'scheduleDays',
+          'customDepth', 'cpuSetting', 'reelLimit', 'scrollBuffer', 'reelBuffer',
+          'anchorEnabled', 'anchorType', 'anchorDuration', 'anchorPhrase',
+          'anchorTextLength', 'anchorTextComplexity', 'closeTabOnLeave',
+          'anchorMathComplexity', 'anchorAlternativesList', 'anchorIntentionWarning',
+          'anchorBypassMode', 'anchorBypassTime',
+          'reInterventionEnabled', 'reInterventionInterval', 'reInterventionMode',
+          'reInterventionScrollMult', 'reInterventionType',
+          'anchorHaptics', 'showDepthIndicator',
+          BYPASSED_TABS_KEY, cooldownKey, domainSettingsKey
+      ];
+
+      chrome.storage.local.get(fastKeys, function(result) {
         mergeBypassedTabs(result[BYPASSED_TABS_KEY]);
         let currentStatus = result.status;
         if (currentStatus === undefined) currentStatus = 1; // default to 1
-        
-        let mode = result.operatingMode || 'allowlist';
-        let isExcluded = false;
 
-        let reInterventionEnabled = true;
-        let reInterventionInterval = clampNum(result.reInterventionInterval, 10, 1, 1440);
-        let reInterventionType = result.reInterventionType || 'same';
-        let sinkingEnabled = true;
-        let activeCooldownRemainingMinutes = null;
-        
-        // Merge domain-specific overrides
-        let domainOverrides = result[domainSettingsKey];
-        if (domainOverrides) {
-            if (domainOverrides.anchorEnabled !== undefined) {
-                result.anchorEnabled = domainOverrides.anchorEnabled;
-            }
-            if (domainOverrides.anchorDuration !== undefined) {
-                result.anchorDuration = domainOverrides.anchorDuration;
-            }
-            if (domainOverrides.reInterventionEnabled !== undefined) {
-                reInterventionEnabled = domainOverrides.reInterventionEnabled;
-            }
-            if (domainOverrides.reInterventionInterval !== undefined) {
-                reInterventionInterval = domainOverrides.reInterventionInterval;
-            }
-            if (domainOverrides.reInterventionType !== undefined) {
-                reInterventionType = domainOverrides.reInterventionType;
-            }
-            if (domainOverrides.sinkingEnabled !== undefined) {
-                sinkingEnabled = domainOverrides.sinkingEnabled;
-            }
-        }
-        
-        // Check if there is an active bypass cooldown/session for this tab or domain
-        let anchorBypassMode = result.anchorBypassMode || 'cooldown';
-        if (anchorBypassMode === 'cooldown') {
-             let cooldownVal = result[cooldownKey];
-             if (cooldownVal && Date.now() < cooldownVal) {
-                  activeCooldownRemainingMinutes = Math.max(1, Math.ceil((cooldownVal - Date.now()) / (60 * 1000)));
-                  if (request.navigationType !== 'reload' && sender.tab && bypassedTabs[sender.tab.id]) {
+        let mode = result.operatingMode || 'allowlist';
+        let activeList = mode === 'blocklist' ? (result.exclusions || []) : (result.allowlist || []);
+        let listSettingKeys = activeList
+            .map(function(ex) { return "domainSettings_" + normalizeDomain(ex); })
+            .filter(function(k) { return k !== domainSettingsKey; });
+
+        let continueStatus = function(extraSettings) {
+          let allDomainSettings = extraSettings || {};
+          if (result[domainSettingsKey]) {
+              allDomainSettings[domainSettingsKey] = result[domainSettingsKey];
+          }
+
+          let isExcluded = false;
+          let isTarget = false;
+          let matchedRuleDomain = "";
+          if (checkUrl) {
+              try {
+                  let url = new URL(checkUrl);
+                  let findMatch = function(list) {
+                      for (let i = 0; i < (list || []).length; i++) {
+                          let ex = list[i];
+                          let normEx = normalizeDomain(ex);
+                          let siteSettings = allDomainSettings["domainSettings_" + normEx];
+                          if (domainMatches(url.hostname, ex, siteSettings && siteSettings.scope)) {
+                              return normEx;
+                          }
+                      }
+                      return "";
+                  };
+                  if (mode === 'blocklist') {
+                      if (result.exclusions) {
+                          let matched = findMatch(result.exclusions);
+                          isTarget = !matched;
+                          if (matched) isExcluded = true;
+                      } else {
+                          isTarget = true;
+                      }
+                  } else if (mode === 'allowlist') {
+                      if (result.allowlist) {
+                          matchedRuleDomain = findMatch(result.allowlist);
+                          isTarget = Boolean(matchedRuleDomain);
+                          if (!isTarget) isExcluded = true;
+                      } else {
+                          isExcluded = true; // No allowlist configured: blocked nowhere
+                      }
+                  }
+              } catch(e) {}
+          }
+
+          // Fast exit for non-target sites without loading anchor_attempts_log
+          if (!isTarget || currentStatus !== 1) {
+              sendResponse({
+                  status: currentStatus,
+                  isExcluded: true,
+                  isTarget: isTarget,
+                  attemptsCount24h: 0,
+                  savedStreakDays: 0
+              });
+              return;
+          }
+
+          let reInterventionEnabled = result.reInterventionEnabled === undefined ? true : result.reInterventionEnabled;
+          let reInterventionInterval = clampNum(result.reInterventionInterval, 10, 1, 1440);
+          let reInterventionType = result.reInterventionType || 'same';
+          let sinkingEnabled = true;
+          let activeCooldownRemainingMinutes = null;
+          let anchorEnabledVal = result.anchorEnabled === undefined ? true : result.anchorEnabled;
+          let anchorDurationVal = clampNum(result.anchorDuration, 5, 1, 3600);
+
+          // Merge domain-specific overrides (exact domain takes precedence, then matched parent rule)
+          let domainOverrides = allDomainSettings[domainSettingsKey] ||
+              (matchedRuleDomain ? allDomainSettings["domainSettings_" + matchedRuleDomain] : null);
+          if (domainOverrides) {
+              if (domainOverrides.anchorEnabled !== undefined) {
+                  anchorEnabledVal = domainOverrides.anchorEnabled;
+              }
+              if (domainOverrides.anchorDuration !== undefined) {
+                  anchorDurationVal = clampNum(domainOverrides.anchorDuration, anchorDurationVal, 1, 3600);
+              }
+              if (domainOverrides.reInterventionEnabled !== undefined) {
+                  reInterventionEnabled = domainOverrides.reInterventionEnabled;
+              }
+              if (domainOverrides.reInterventionInterval !== undefined) {
+                  reInterventionInterval = domainOverrides.reInterventionInterval;
+              }
+              if (domainOverrides.reInterventionType !== undefined) {
+                  reInterventionType = domainOverrides.reInterventionType;
+              }
+              if (domainOverrides.sinkingEnabled !== undefined) {
+                  sinkingEnabled = domainOverrides.sinkingEnabled;
+              }
+          }
+
+          // Check if there is an active bypass cooldown/session for this tab or domain
+          let anchorBypassMode = result.anchorBypassMode || 'cooldown';
+          if (anchorBypassMode === 'cooldown') {
+               let cooldownVal = result[cooldownKey];
+               if (cooldownVal && Date.now() < cooldownVal) {
+                    activeCooldownRemainingMinutes = Math.max(1, Math.ceil((cooldownVal - Date.now()) / (60 * 1000)));
+                    if (request.navigationType !== 'reload' && sender.tab && bypassedTabs[sender.tab.id]) {
+                        isExcluded = true;
+                    }
+               }
+          } else if (anchorBypassMode === 'once') {
+               if (sender.tab && bypassedTabs[sender.tab.id]) {
+                    isExcluded = true;
+               }
+          }
+
+          // Focus Schedule check
+          let scheduleEnabled = result.scheduleEnabled === undefined ? false : result.scheduleEnabled;
+          let scheduleStart = result.scheduleStart || '09:00';
+          let scheduleEnd = result.scheduleEnd || '17:00';
+          let scheduleDays = [0, 1, 2, 3, 4, 5, 6];
+          if (Array.isArray(result.scheduleDays)) {
+              let validDays = result.scheduleDays.filter(function(d) {
+                  return Number.isInteger(d) && d >= 0 && d <= 6;
+              });
+              scheduleDays = (result.scheduleDays.length === 0) ? [] : (validDays.length ? validDays : [0, 1, 2, 3, 4, 5, 6]);
+          }
+          function parseTimeToMinutes(value, fallback) {
+              let parts = String(value || '').split(':');
+              let h = parseInt(parts[0], 10);
+              let m = parseInt(parts[1], 10);
+              if (!Number.isFinite(h) || !Number.isFinite(m) || h < 0 || h > 23 || m < 0 || m > 59) return fallback;
+              return h * 60 + m;
+          }
+
+          if (!isExcluded && currentStatus === 1 && scheduleEnabled) {
+              let now = new Date();
+              let currentDay = now.getDay();
+              if (!scheduleDays.includes(currentDay)) {
+                  isExcluded = true;
+              } else {
+                  let currentTimeVal = now.getHours() * 60 + now.getMinutes();
+                  let startTimeVal = parseTimeToMinutes(scheduleStart, 9 * 60);
+                  let endTimeVal = parseTimeToMinutes(scheduleEnd, 17 * 60);
+                  let inSchedule = (startTimeVal <= endTimeVal)
+                      ? (currentTimeVal >= startTimeVal && currentTimeVal <= endTimeVal)
+                      : (currentTimeVal >= startTimeVal || currentTimeVal <= endTimeVal);
+                  if (!inSchedule) {
                       isExcluded = true;
                   }
-             }
-        } else if (anchorBypassMode === 'once') {
-             if (sender.tab && bypassedTabs[sender.tab.id]) {
-                  isExcluded = true;
-             }
-        }
-        
-        // Focus Schedule check
-        let scheduleEnabled = result.scheduleEnabled === undefined ? false : result.scheduleEnabled;
-        let scheduleStart = result.scheduleStart || '09:00';
-        let scheduleEnd = result.scheduleEnd || '17:00';
-        let scheduleDays = [0, 1, 2, 3, 4, 5, 6];
-        if (Array.isArray(result.scheduleDays)) {
-            let validDays = result.scheduleDays.filter(function(d) {
-                return Number.isInteger(d) && d >= 0 && d <= 6;
-            });
-            // An explicitly empty list means "never in schedule"; a non-empty
-            // list with no valid entries falls back to all days.
-            scheduleDays = (result.scheduleDays.length === 0) ? [] : (validDays.length ? validDays : [0, 1, 2, 3, 4, 5, 6]);
-        }
-        function parseTimeToMinutes(value, fallback) {
-            let parts = String(value || '').split(':');
-            let h = parseInt(parts[0], 10);
-            let m = parseInt(parts[1], 10);
-            if (!Number.isFinite(h) || !Number.isFinite(m) || h < 0 || h > 23 || m < 0 || m > 59) return fallback;
-            return h * 60 + m;
-        }
-        
-        if (!isExcluded && currentStatus === 1 && scheduleEnabled) {
-            let now = new Date();
-            let currentDay = now.getDay();
-            if (!scheduleDays.includes(currentDay)) {
-                isExcluded = true;
-            } else {
-                let currentHours = now.getHours();
-                let currentMins = now.getMinutes();
-                let currentTimeVal = currentHours * 60 + currentMins;
-                
-                let startTimeVal = parseTimeToMinutes(scheduleStart, 9 * 60);
-                let endTimeVal = parseTimeToMinutes(scheduleEnd, 17 * 60);
-                
-                let inSchedule = false;
-                if (startTimeVal <= endTimeVal) {
-                    inSchedule = currentTimeVal >= startTimeVal && currentTimeVal <= endTimeVal;
-                } else {
-                    inSchedule = currentTimeVal >= startTimeVal || currentTimeVal <= endTimeVal;
-                }
-                
-                if (!inSchedule) {
-                    isExcluded = true;
-                }
-            }
-        }
-        
-        // Website list check (skipped when already excluded by schedule/cooldown)
-        let isTarget = false;
-        if (checkUrl) {
-            try {
-                let url = new URL(checkUrl);
-                let listMatches = function(list) {
-                    return (list || []).some(function(ex) {
-                        let siteSettings = result["domainSettings_" + normalizeDomain(ex)];
-                        return domainMatches(url.hostname, ex, siteSettings && siteSettings.scope);
-                    });
-                };
-                if (mode === 'blocklist') {
-                    if (result.exclusions) {
-                        let matched = listMatches(result.exclusions);
-                        isTarget = !matched;
-                        if (matched) isExcluded = true;
-                    } else {
-                        isTarget = true;
-                    }
-                } else if (mode === 'allowlist') {
-                    if (result.allowlist) {
-                        isTarget = listMatches(result.allowlist);
-                        if (!isTarget) isExcluded = true;
-                    } else {
-                        isExcluded = true; // No allowlist configured: blocked nowhere
-                    }
-                }
-            } catch(e) {}
-        }
+              }
+          }
 
-        let attemptsLog = result.anchor_attempts_log || [];
-        // Consecutive days (ending today/yesterday) with at least one 'saved' pause.
-        let savedStreakDays = 0;
-        {
-            let savedDays = new Set();
-            attemptsLog.forEach(function(l) {
-                if (l && l.action === 'saved' && Number.isFinite(l.timestamp)) {
-                    let d = new Date(l.timestamp);
-                    savedDays.add(d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate());
-                }
-            });
-            let cursor = new Date();
-            let keyOf = function(d) { return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate(); };
-            if (!savedDays.has(keyOf(cursor))) cursor.setDate(cursor.getDate() - 1); // streak can end yesterday
-            while (savedDays.has(keyOf(cursor))) {
-                savedStreakDays++;
-                cursor.setDate(cursor.getDate() - 1);
-            }
-        }
-        let now = Date.now();
-        let dayMs = 24 * 60 * 60 * 1000;
-        let siteAttempts = attemptsLog.filter(l => {
-            let logHost = l.host || "";
-            if (logHost.startsWith("www.")) logHost = logHost.substring(4);
-            return logHost === domain && (now - l.timestamp) <= dayMs;
-        });
+          chrome.storage.local.get(['anchor_attempts_log'], function(logRes) {
+              let attemptsLog = (logRes && logRes.anchor_attempts_log) || [];
+              let savedStreakDays = 0;
+              {
+                  let savedDays = new Set();
+                  attemptsLog.forEach(function(l) {
+                      if (l && l.action === 'saved' && Number.isFinite(l.timestamp)) {
+                          let d = new Date(l.timestamp);
+                          savedDays.add(d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate());
+                      }
+                  });
+                  let cursor = new Date();
+                  let keyOf = function(d) { return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate(); };
+                  if (!savedDays.has(keyOf(cursor))) cursor.setDate(cursor.getDate() - 1);
+                  while (savedDays.has(keyOf(cursor))) {
+                      savedStreakDays++;
+                      cursor.setDate(cursor.getDate() - 1);
+                  }
+              }
+              let now = Date.now();
+              let dayMs = 24 * 60 * 60 * 1000;
+              let siteAttempts = attemptsLog.filter(l => {
+                  let logHost = normalizeDomain(l.host || "");
+                  return logHost === domain && (now - l.timestamp) <= dayMs;
+              });
 
-        sendResponse({
-            status: currentStatus,
-            isExcluded: isExcluded,
-            isTarget: isTarget,
-            attemptsCount24h: siteAttempts.length,
-            savedStreakDays: savedStreakDays,
-            customDepth: clampNum(result.customDepth, 10, 1, 1000),
-            cpuSetting: result.cpuSetting || 'high',
-            reelLimit: clampNum(result.reelLimit, 10, 1, 10000),
-            scrollBuffer: clampNum(result.scrollBuffer, 2, 0, 1000),
-            reelBuffer: clampNum(result.reelBuffer, 2, 0, 1000),
-            anchorEnabled: result.anchorEnabled === undefined ? true : result.anchorEnabled,
-            anchorType: result.anchorType || 'basicBreath',
-            anchorDuration: clampNum(result.anchorDuration, 5, 1, 3600),
-            anchorPhrase: result.anchorPhrase || 'Take a deep breath...',
-            anchorTextLength: result.anchorTextLength || 'short',
-            anchorTextComplexity: result.anchorTextComplexity || 'lowercase',
-            closeTabOnLeave: result.closeTabOnLeave === undefined ? true : result.closeTabOnLeave,
-            anchorMathComplexity: result.anchorMathComplexity || 'medium',
-            anchorAlternativesList: result.anchorAlternativesList || '',
-            anchorIntentionWarning: result.anchorIntentionWarning === undefined ? true : result.anchorIntentionWarning,
-            anchorBypassMode: anchorBypassMode,
-            anchorBypassTime: clampNum(result.anchorBypassTime, 5, 1, 1440),
-            activeCooldownRemainingMinutes: activeCooldownRemainingMinutes,
-            reInterventionEnabled: reInterventionEnabled,
-            reInterventionInterval: clampNum(reInterventionInterval, 10, 1, 1440),
-            reInterventionMode: result.reInterventionMode || 'time',
-            reInterventionScrollMult: clampNum(result.reInterventionScrollMult, 1.0, 0.1, 100),
-            reInterventionType: reInterventionType,
-            anchorHaptics: result.anchorHaptics === undefined ? true : result.anchorHaptics,
-            sinkingEnabled: sinkingEnabled,
-            showDepthIndicator: result.showDepthIndicator === undefined ? true : result.showDepthIndicator
-        });
+              sendResponse({
+                  status: currentStatus,
+                  isExcluded: isExcluded,
+                  isTarget: isTarget,
+                  attemptsCount24h: siteAttempts.length,
+                  savedStreakDays: savedStreakDays,
+                  customDepth: clampNum(result.customDepth, 10, 1, 1000),
+                  cpuSetting: result.cpuSetting || 'high',
+                  reelLimit: clampNum(result.reelLimit, 10, 1, 10000),
+                  scrollBuffer: clampNum(result.scrollBuffer, 2, 0, 1000),
+                  reelBuffer: clampNum(result.reelBuffer, 2, 0, 1000),
+                  anchorEnabled: anchorEnabledVal,
+                  anchorType: result.anchorType || 'basicBreath',
+                  anchorDuration: anchorDurationVal,
+                  anchorPhrase: result.anchorPhrase || 'Take a deep breath...',
+                  anchorTextLength: result.anchorTextLength || 'short',
+                  anchorTextComplexity: result.anchorTextComplexity || 'lowercase',
+                  closeTabOnLeave: result.closeTabOnLeave === undefined ? true : result.closeTabOnLeave,
+                  anchorMathComplexity: result.anchorMathComplexity || 'medium',
+                  anchorAlternativesList: result.anchorAlternativesList || '',
+                  anchorIntentionWarning: result.anchorIntentionWarning === undefined ? true : result.anchorIntentionWarning,
+                  anchorBypassMode: anchorBypassMode,
+                  anchorBypassTime: clampNum(result.anchorBypassTime, 5, 1, 1440),
+                  activeCooldownRemainingMinutes: activeCooldownRemainingMinutes,
+                  reInterventionEnabled: reInterventionEnabled,
+                  reInterventionInterval: clampNum(reInterventionInterval, 10, 1, 1440),
+                  reInterventionMode: result.reInterventionMode || 'time',
+                  reInterventionScrollMult: clampNum(result.reInterventionScrollMult, 1.0, 0.1, 100),
+                  reInterventionType: reInterventionType,
+                  anchorHaptics: result.anchorHaptics === undefined ? true : result.anchorHaptics,
+                  sinkingEnabled: sinkingEnabled,
+                  showDepthIndicator: result.showDepthIndicator === undefined ? true : result.showDepthIndicator
+              });
+          });
+        };
+
+        if (listSettingKeys.length > 0) {
+            chrome.storage.local.get(listSettingKeys, continueStatus);
+        } else {
+            continueStatus({});
+        }
       });
       return true;
     }
@@ -428,22 +492,10 @@ chrome.runtime.onMessage.addListener(
     }
 
     if (request.type === "batchLogs") {
-        try {
-            var logs = request.logs || [];
-            if (!Array.isArray(logs)) logs = [];
-            if (request.clear) {
-                chrome.storage.local.set({ [LOG_KEY]: [] }, function() { sendResponse({ success: true }); });
-                return true;
-            }
-            chrome.storage.local.get([LOG_KEY], function(r) {
-                var all = r && r[LOG_KEY] && Array.isArray(r[LOG_KEY]) ? r[LOG_KEY] : [];
-                all.push.apply(all, logs);
-                if (all.length > LOG_MAX) all = all.slice(all.length - LOG_MAX);
-                var set = {}; set[LOG_KEY] = all;
-                chrome.storage.local.set(set);
-            });
-        } catch (e) {}
-        sendResponse({ success: true });
+        var logs = Array.isArray(request.logs) ? request.logs : [];
+        appendAnchorLogs(logs, Boolean(request.clear)).then(function() {
+            sendResponse({ success: true });
+        });
         return true;
     }
 });

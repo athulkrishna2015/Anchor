@@ -38,10 +38,14 @@ function $a(sel) { return anchorJQuery ? anchorJQuery(sel) : $(sel); }
 var anchorLogBuffer = [];
 var ANCHOR_LOG_MAX = 80;
 var anchorLogFlushing = false;
+var anchorLogTimerId = null;
 function anchorLog(level, msg, ctx) {
     try {
         anchorLogBuffer.push({t: Date.now(), l: level, m: String(msg || ''), c: String(ctx || '')});
         if (anchorLogBuffer.length > ANCHOR_LOG_MAX) anchorLogBuffer = anchorLogBuffer.slice(anchorLogBuffer.length - ANCHOR_LOG_MAX);
+        if (!anchorLogTimerId) {
+            anchorLogTimerId = setInterval(flushAnchorLogs, 5000);
+        }
         if (!anchorLogFlushing) flushAnchorLogs();
     } catch (e) {}
 }
@@ -55,9 +59,6 @@ function flushAnchorLogs() {
         if (anchorLogBuffer.length > 0) flushAnchorLogs();
     });
 }
-// Timer-based flush so logs survive even if the page navigates away before
-// an explicit flush completes.
-setInterval(flushAnchorLogs, 5000);
 
 function isFirefoxEnv() {
     return typeof browser !== 'undefined' && browser.runtime && typeof browser.runtime.sendMessage === 'function';
@@ -687,8 +688,8 @@ function runAnchorIntervention(settings, onComplete) {
         `);
         
         extSendMessage({type: "fetchFavicon", domain: siteName}, function(response) {
-            if (response && response.dataUrl) {
-                let img = $(`<img class="anchor-favicon" src="${response.dataUrl}" style="width:48px; height:48px; border-radius:10px; margin:0 auto 24px auto; box-shadow:0 4px 12px rgba(0,0,0,0.25); display:block;" />`);
+            if (response && typeof response.dataUrl === 'string' && response.dataUrl.startsWith('data:image/')) {
+                let img = $('<img class="anchor-favicon" style="width:48px; height:48px; border-radius:10px; margin:0 auto 24px auto; box-shadow:0 4px 12px rgba(0,0,0,0.25); display:block;" />').attr('src', response.dataUrl);
                 $(`#${uniqueId}`).replaceWith(img);
             }
         });
@@ -705,7 +706,7 @@ function runAnchorIntervention(settings, onComplete) {
         if (closeTabOnLeave) {
             extSendMessage({type: "closeTab"});
         } else {
-            if (document.referrer) {
+            if (document.referrer && /^https?:\/\//i.test(document.referrer)) {
                 window.location.href = document.referrer;
             } else {
                 var hrefBeforeBack = window.location.href;
@@ -801,8 +802,8 @@ function runAnchorIntervention(settings, onComplete) {
         let capitalizedDomain = siteName.split('.')[0];
         capitalizedDomain = capitalizedDomain.charAt(0).toUpperCase() + capitalizedDomain.slice(1);
 
-        wrapper.append(`<h2 style="font-size:32px; font-weight:700; color:#ffffff; margin-bottom:12px; font-family:'Outfit', sans-serif;">How much time do you need on ${capitalizedDomain}?</h2>`);
-        wrapper.append(`<p style="font-size:16px; color:#a1a1aa; margin-bottom:48px; font-family:'Outfit', sans-serif;">Be realistic – give yourself the time you need to complete the task in mind.</p>`);
+        wrapper.append($('<h2 style="font-size:32px; font-weight:700; color:#ffffff; margin-bottom:12px; font-family:\'Outfit\', sans-serif;"></h2>').text(`How much time do you need on ${capitalizedDomain}?`));
+        wrapper.append('<p style="font-size:16px; color:#a1a1aa; margin-bottom:48px; font-family:\'Outfit\', sans-serif;">Be realistic – give yourself the time you need to complete the task in mind.</p>');
 
         // Slider Container
         let sliderContainer = $('<div style="width:100%; display:flex; flex-direction:column; align-items:center; gap:24px; margin-bottom:48px;"></div>');
@@ -813,12 +814,12 @@ function runAnchorIntervention(settings, onComplete) {
         
         let slider = $(`<input type="range" min="1" max="${maxVal}" value="${defaultVal}" style="width:100%; max-width:360px; -webkit-appearance:none; -moz-appearance:none; appearance:none; height:32px; background:transparent; outline:none;">`);
         
-        // CSS for range track and thumb (bypassing Firefox clipping)
+        // CSS for range track and thumb (scoped to #anchor-overlay, bypassing Firefox clipping)
         let styleTag = $('<style>' +
-            'input[type=range]::-webkit-slider-runnable-track { width: 100%; height: 6px; background: #27272a; border-radius: 3px; }' +
-            'input[type=range]::-moz-range-track { width: 100%; height: 6px; background: #27272a; border-radius: 3px; }' +
-            'input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; height: 24px; width: 24px; border-radius: 50%; background: #ffffff; cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,0.3); margin-top: -9px; }' +
-            'input[type=range]::-moz-range-thumb { height: 24px; width: 24px; border-radius: 50%; background: #ffffff; cursor: pointer; border: none; box-shadow: 0 2px 6px rgba(0,0,0,0.3); }' +
+            '#anchor-overlay input[type=range]::-webkit-slider-runnable-track { width: 100%; height: 6px; background: #27272a; border-radius: 3px; }' +
+            '#anchor-overlay input[type=range]::-moz-range-track { width: 100%; height: 6px; background: #27272a; border-radius: 3px; }' +
+            '#anchor-overlay input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; height: 24px; width: 24px; border-radius: 50%; background: #ffffff; cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,0.3); margin-top: -9px; }' +
+            '#anchor-overlay input[type=range]::-moz-range-thumb { height: 24px; width: 24px; border-radius: 50%; background: #ffffff; cursor: pointer; border: none; box-shadow: 0 2px 6px rgba(0,0,0,0.3); }' +
             '</style>');
         overlay.append(styleTag);
 
@@ -863,8 +864,8 @@ function runAnchorIntervention(settings, onComplete) {
         });
 
         // Action Buttons
-        let cancelBtn = $(`<button class="anchor-btn" style="background:#6366f1; color:white; border:none; padding:14px 48px; border-radius:9999px; font-size:16px; font-weight:600; cursor:pointer; outline:none; transition:background 0.2s; margin-bottom:24px; width:100%; max-width:280px; font-family:'Outfit', sans-serif;">I don't want to open ${capitalizedDomain}</button>`);
-        let proceedBtn = $(`<button style="background:transparent; border:none; color:#a1a1aa; font-size:15px; font-weight:600; cursor:pointer; outline:none; text-decoration:underline; font-family:'Outfit', sans-serif;">Continue to ${capitalizedDomain}</button>`);
+        let cancelBtn = $('<button class="anchor-btn" style="background:#6366f1; color:white; border:none; padding:14px 48px; border-radius:9999px; font-size:16px; font-weight:600; cursor:pointer; outline:none; transition:background 0.2s; margin-bottom:24px; width:100%; max-width:280px; font-family:\'Outfit\', sans-serif;"></button>').text(`I don't want to open ${capitalizedDomain}`);
+        let proceedBtn = $('<button style="background:transparent; border:none; color:#a1a1aa; font-size:15px; font-weight:600; cursor:pointer; outline:none; text-decoration:underline; font-family:\'Outfit\', sans-serif;"></button>').text(`Continue to ${capitalizedDomain}`);
 
         wrapper.append(cancelBtn).append(proceedBtn);
 
@@ -893,7 +894,7 @@ function runAnchorIntervention(settings, onComplete) {
         wrapper.empty();
         prependFavicon();
         wrapper.append('<div class="anchor-title">Mindful Check-in</div>');
-        wrapper.append('<div class="anchor-subtitle">You paused. Do you still want to visit ' + siteName + '?</div>');
+        wrapper.append($('<div class="anchor-subtitle"></div>').text('You paused. Do you still want to visit ' + siteName + '?'));
         // Exactly one persuasion line per screen, picked at random from the pool.
         let urgeLines = [
             'An urge peaks after about a minute and fades if you do not feed it. Ride this one out.',
@@ -1066,6 +1067,7 @@ function runAnchorIntervention(settings, onComplete) {
         document.addEventListener('visibilitychange', handleVisibilityChange);
 
         function cleanupListeners() {
+            if (pendingGainId) { clearTimeout(pendingGainId); pendingGainId = null; }
             window.removeEventListener('blur', handleFocusLost);
             window.removeEventListener('focus', handleFocusGained);
             document.removeEventListener('visibilitychange', handleVisibilityChange);
@@ -1098,7 +1100,7 @@ function runAnchorIntervention(settings, onComplete) {
 
         let actionBox = $('<div class="anchor-choices"></div>');
         let cancelBtn = $('<button class="anchor-btn anchor-btn-secondary">No, close this tab</button>');
-        let proceedBtn = $('<button class="anchor-btn anchor-btn-primary" disabled>Open ' + siteName + '</button>');
+        let proceedBtn = $('<button class="anchor-btn anchor-btn-primary" disabled></button>').text('Open ' + siteName);
         actionBox.append(cancelBtn).append(proceedBtn);
         wrapper.append(actionBox);
 
@@ -1107,14 +1109,14 @@ function runAnchorIntervention(settings, onComplete) {
 
         mathInput.focus();
         mathInput.on('input', function() {
-            let val = $(this).val().replace(/^0+(?=\d)/, '');
+            let val = String($(this).val() || '').trim().replace(/^0+(?=\d)/, '');
             
             if (val === targetCode) {
                 buzz([15, 40, 15]);
                 proceedBtn.prop('disabled', false);
                 mathInput.css('border-color', '#48bb78');
                 statusMsg.text("Match! You can proceed.").css("color", "#48bb78");
-            } else if (targetCode.startsWith(val) || targetCode.includes(val)) {
+            } else if (targetCode.startsWith(val)) {
                 proceedBtn.prop('disabled', true);
                 mathInput.css('border-color', 'rgba(255, 255, 255, 0.15)');
                 statusMsg.text("");
@@ -1132,7 +1134,7 @@ function runAnchorIntervention(settings, onComplete) {
 
     } else if (type === 'alternative') {
         wrapper.append('<div class="anchor-title">Healthy Alternatives</div>');
-        wrapper.append('<div class="anchor-subtitle">Would you rather do something else instead of visiting ' + siteName + '?</div>');
+        wrapper.append($('<div class="anchor-subtitle"></div>').text('Would you rather do something else instead of visiting ' + siteName + '?'));
 
         let altList = $('<div class="anchor-alt-list"></div>');
         
@@ -1159,7 +1161,7 @@ function runAnchorIntervention(settings, onComplete) {
 
         let actionBox = $('<div class="anchor-choices"></div>');
         let cancelBtn = $('<button class="anchor-btn anchor-btn-primary">Yes, I will do one of these!</button>');
-        let proceedBtn = $('<button class="anchor-btn anchor-btn-secondary">No, open ' + siteName + ' (5s delay)</button>');
+        let proceedBtn = $('<button class="anchor-btn anchor-btn-secondary"></button>').text('No, open ' + siteName + ' (5s delay)');
         actionBox.append(cancelBtn).append(proceedBtn);
         wrapper.append(actionBox);
 
@@ -1185,7 +1187,7 @@ function runAnchorIntervention(settings, onComplete) {
 
     } else if (type === 'emotion') {
         wrapper.append('<div class="anchor-title">State Your Intention</div>');
-        wrapper.append('<div class="anchor-subtitle">Why are you opening ' + siteName + ' right now?</div>');
+        wrapper.append($('<div class="anchor-subtitle"></div>').text('Why are you opening ' + siteName + ' right now?'));
 
         let optionBox = $('<div class="anchor-intention-box"></div>');
         let optionList = $('<div class="anchor-option-list"></div>');
@@ -1206,7 +1208,7 @@ function runAnchorIntervention(settings, onComplete) {
 
         let actionBox = $('<div class="anchor-choices"></div>');
         let cancelBtn = $('<button class="anchor-btn anchor-btn-secondary">No, close this tab</button>');
-        let proceedBtn = $('<button class="anchor-btn anchor-btn-primary" disabled>Open ' + siteName + '</button>');
+        let proceedBtn = $('<button class="anchor-btn anchor-btn-primary" disabled></button>').text('Open ' + siteName);
         actionBox.append(cancelBtn).append(proceedBtn);
         wrapper.append(actionBox);
 
@@ -1312,7 +1314,6 @@ function runReIntervention(settings) {
     // Pure overlay: leave the page, its scroll position and its video alone.
     // Only pause media while the check-in is visible; never re-init the sink.
     pauseSiteMedia();
-    $("#anchor-overlay").remove();
 
     var inOverlay = function(e) {
         var t = e.target;
@@ -1357,8 +1358,8 @@ function runReIntervention(settings) {
     `);
     
     extSendMessage({type: "fetchFavicon", domain: siteName}, function(response) {
-        if (response && response.dataUrl) {
-            let img = $(`<img class="anchor-favicon" src="${response.dataUrl}" style="width:48px; height:48px; border-radius:10px; margin:0 auto 24px auto; box-shadow:0 4px 12px rgba(0,0,0,0.25); display:block;" />`);
+        if (response && typeof response.dataUrl === 'string' && response.dataUrl.startsWith('data:image/')) {
+            let img = $('<img class="anchor-favicon" style="width:48px; height:48px; border-radius:10px; margin:0 auto 24px auto; box-shadow:0 4px 12px rgba(0,0,0,0.25); display:block;" />').attr('src', response.dataUrl);
             $(`#${uniqueId}`).replaceWith(img);
         }
     });
@@ -1371,8 +1372,8 @@ function runReIntervention(settings) {
     function handleCancel() {
         extSendMessage({type: "logAttempt", action: "saved"}, function() {
             if (settings.closeTabOnLeave === false) {
-                unblockPage();
-                if (document.referrer) {
+                if (document.referrer && /^https?:\/\//i.test(document.referrer)) {
+                    unblockPage();
                     window.location.href = document.referrer;
                 } else {
                     var hrefBeforeBack = window.location.href;
@@ -1402,8 +1403,8 @@ function runReIntervention(settings) {
     // Title
     let capitalizedDomain = siteName.split('.')[0];
     capitalizedDomain = capitalizedDomain.charAt(0).toUpperCase() + capitalizedDomain.slice(1);
-    wrapper.append(`<h2 class="anchor-re-title" style="font-size:32px; font-weight:700; color:#ffffff; margin-bottom:12px; font-family:'Outfit', sans-serif;">Do you still need ${capitalizedDomain}?</h2>`);
-    wrapper.append(`<p class="anchor-re-subtitle" style="font-size:16px; color:#a1a1aa; margin-bottom:48px; max-width:400px; line-height:1.5; font-family:'Outfit', sans-serif;">You’ll need to go through another intervention to unlock ${capitalizedDomain} again.</p>`);
+    wrapper.append($('<h2 class="anchor-re-title" style="font-size:32px; font-weight:700; color:#ffffff; margin-bottom:12px; font-family:\'Outfit\', sans-serif;"></h2>').text(`Do you still need ${capitalizedDomain}?`));
+    wrapper.append($('<p class="anchor-re-subtitle" style="font-size:16px; color:#a1a1aa; margin-bottom:48px; max-width:400px; line-height:1.5; font-family:\'Outfit\', sans-serif;"></p>').text(`You’ll need to go through another intervention to unlock ${capitalizedDomain} again.`));
     if (visitStartedAt) {
         let sessionMins = Math.max(1, Math.round((Date.now() - visitStartedAt) / 60000));
         let sessionLines = [
@@ -1543,6 +1544,8 @@ function requestStatusWithRetry(retriesLeft, navType) {
                     removeHideStyle();
                 }
             });
+        } else {
+            removeHideStyle();
         }
     });
 }

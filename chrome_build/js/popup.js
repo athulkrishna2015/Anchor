@@ -11,11 +11,46 @@ $(document).ready(function() {
     }
     anchorLogUI('ui', 'popup.open', document.referrer || '(none)');
 
+    function normalizeDomain(host) {
+        if (!host || typeof host !== 'string') return '';
+        var d = host.trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0].split(':')[0].replace(/\.+$/, '');
+        if (d.startsWith('www.')) d = d.substring(4);
+        else if (d.startsWith('m.')) d = d.substring(2);
+        return d;
+    }
+
+    function domainMatchesEntry(domain, entry) {
+        var e = normalizeDomain(entry);
+        return Boolean(e && (e === domain || domain.endsWith('.' + e)));
+    }
+
     function listHasDomain(list, domain) {
         return (list || []).some(function(ex) {
-            var e = String(ex || '').trim().toLowerCase().replace(/^www\./, '').replace(/\.+$/, '');
-            return e && (e === domain || domain.endsWith('.' + e));
+            return domainMatchesEntry(domain, ex);
         });
+    }
+
+    function isStrictScheduleActive(res) {
+        if (!res || !res.scheduleEnabled || !res.scheduleStrict) return false;
+        var scheduleDays = [0, 1, 2, 3, 4, 5, 6];
+        if (Array.isArray(res.scheduleDays)) {
+            var validDays = res.scheduleDays.filter(function(d) {
+                return Number.isInteger(d) && d >= 0 && d <= 6;
+            });
+            scheduleDays = (res.scheduleDays.length === 0) ? [] : (validDays.length ? validDays : [0, 1, 2, 3, 4, 5, 6]);
+        }
+        var now = new Date();
+        if (!scheduleDays.includes(now.getDay())) return false;
+        function toMins(v, fb) {
+            var pt = String(v || '').split(':');
+            var hh = parseInt(pt[0], 10), mm = parseInt(pt[1], 10);
+            if (!Number.isFinite(hh) || !Number.isFinite(mm) || hh < 0 || hh > 23 || mm < 0 || mm > 59) return fb;
+            return hh * 60 + mm;
+        }
+        var cur = now.getHours() * 60 + now.getMinutes();
+        var st = toMins(res.scheduleStart, 9 * 60);
+        var en = toMins(res.scheduleEnd, 17 * 60);
+        return (st <= en) ? (cur >= st && cur <= en) : (cur >= st || cur <= en);
     }
 
     let activeTabDomain = "";
@@ -23,7 +58,9 @@ $(document).ready(function() {
 
     // Load stats and attempts log
     chrome.storage.local.get([
-        'anchor_stats_total', 'anchor_stats_saved', 'anchor_attempts_log', 'operatingMode', 'exclusions', 'allowlist'
+        'anchor_stats_total', 'anchor_stats_saved', 'anchor_attempts_log',
+        'operatingMode', 'exclusions', 'allowlist',
+        'scheduleEnabled', 'scheduleStart', 'scheduleEnd', 'scheduleDays', 'scheduleStrict'
     ], function(result) {
         let statsSaved = result.anchor_stats_saved || 0;
         let attemptsLog = result.anchor_attempts_log || [];
@@ -39,9 +76,7 @@ $(document).ready(function() {
                 try {
                     let url = new URL(tabs[0].url);
                     if (url.protocol.startsWith("http")) {
-                        let domain = url.hostname;
-                        if (domain.startsWith("www.")) domain = domain.substring(4);
-                        activeTabDomain = domain;
+                        activeTabDomain = normalizeDomain(url.hostname);
                     }
                 } catch(e) {}
             }
@@ -56,9 +91,7 @@ $(document).ready(function() {
             if (activeTabDomain) {
                 // Filter specifically for active domain
                 filteredAttempts = last24hAttempts.filter(l => {
-                    let logHost = l.host || "";
-                    if (logHost.startsWith("www.")) logHost = logHost.substring(4);
-                    return logHost === activeTabDomain;
+                    return normalizeDomain(l.host || "") === activeTabDomain;
                 });
 
                 // Capitalize first letter of domain for visual elegance (e.g., Instagram)
@@ -76,6 +109,7 @@ $(document).ready(function() {
 
             // Configure Quick Add/Remove Toggle Button
             if (activeTabDomain) {
+                let strictLocked = isStrictScheduleActive(result);
                 let mode = result.operatingMode || 'allowlist';
                 let exclusions = result.exclusions || [];
                 let allowlist = result.allowlist || [];
@@ -89,12 +123,14 @@ $(document).ready(function() {
 
                 $("#quick-add-area").show();
 
-                if (mode === 'blocklist') {
+                if (strictLocked) {
+                    $("#btn-quick-toggle").text("Locked during strict focus schedule").prop("disabled", true).css("opacity", "0.5");
+                } else if (mode === 'blocklist') {
                     if (isAlreadyConfigured) {
                         // Current site is excluded (unblocked) -> Option to block it again
                         $("#btn-quick-toggle").text(`Block ${activeTabDomain}`);
                         $("#btn-quick-toggle").off('click').click(function() {
-                            let updatedEx = exclusions.filter(d => d !== activeTabDomain);
+                            let updatedEx = exclusions.filter(d => !domainMatchesEntry(activeTabDomain, d));
                             chrome.storage.local.set({ exclusions: updatedEx }, function() {
                                 if (activeTabId) chrome.tabs.reload(activeTabId);
                                 window.close();
@@ -116,7 +152,7 @@ $(document).ready(function() {
                         // Current site is blocked (allowlist matched) -> Option to allow it
                         $("#btn-quick-toggle").text(`Allow ${activeTabDomain}`);
                         $("#btn-quick-toggle").off('click').click(function() {
-                            let updatedAl = allowlist.filter(d => d !== activeTabDomain);
+                            let updatedAl = allowlist.filter(d => !domainMatchesEntry(activeTabDomain, d));
                             chrome.storage.local.set({ allowlist: updatedAl }, function() {
                                 if (activeTabId) chrome.tabs.reload(activeTabId);
                                 window.close();

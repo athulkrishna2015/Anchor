@@ -804,7 +804,7 @@
             <!-- One-time "What's new" notice shown after an automatic update. -->
             <div id="anchor-update-notice" style="display:none; background:#27272a; border:1px solid #3f3f46; border-radius:10px; padding:14px 18px; margin-bottom:20px; text-align:left;">
                 <div style="font-size:13px; font-weight:600; color:#fff; margin-bottom:4px;">What's new in <span id="anchor-update-version"></span></div>
-                <a id="anchor-update-link" href="#" style="font-size:13px; color:#06b6d4; text-decoration:underline;">View release notes ↗</a>
+                <a id="anchor-update-link" href="#" target="_blank" rel="noopener noreferrer" style="font-size:13px; color:#06b6d4; text-decoration:underline;">View release notes ↗</a>
                 <button id="anchor-update-dismiss" style="float:right; font-size:12px; color:#a1a1aa; background:transparent; border:none; cursor:pointer; padding:0;">Dismiss</button>
             </div>
 
@@ -1225,7 +1225,7 @@
                 <span class="website-icon" id="detail-site-icon" style="font-size:28px;">🌐</span>
                 <h1 class="section-title" id="detail-site-title" style="margin-bottom:0;">instagram.com</h1>
             </div>
-            <p class="section-desc" style="margin-bottom:24px;">After using Anchor on Instagram for a bit longer, you will see how your usage has changed over time.</p>
+            <p class="section-desc" id="detail-site-desc" style="margin-bottom:24px;">After using Anchor on this site for a bit longer, you will see how your usage has changed over time.</p>
 
             <div class="stats-grid">
                 <!-- Urge Reduction Card -->
@@ -1246,7 +1246,7 @@
                 <!-- 24 Hour Site Card -->
                 <div class="stat-card">
                     <span class="stat-card-title">⏱️ Last 24 hours</span>
-                    <span class="stat-card-desc">Attempts to open Instagram within the last 24h where you decided not to continue.</span>
+                    <span class="stat-card-desc" id="detail-site-24h-desc">Attempts to open this site within the last 24h where you decided not to continue.</span>
                     <div class="stat-metrics-row">
                         <div class="stat-metric">
                             <span class="stat-num" id="detail-site-24h-prevented">0x</span>
@@ -1316,8 +1316,8 @@
                     <option value="custom">Custom...</option>
                 </select>
                 <div id="modal-override-anchor-duration-custom-wrap" style="display:none; margin-top:10px;">
-                    <input type="number" id="modal-override-anchor-duration-custom" min="21" max="300" placeholder="Enter seconds (21–300)" style="width:100%; padding:8px 10px; background:var(--bg-secondary); border:1px solid var(--border-color); border-radius:6px; color:var(--text-primary); font-size:14px; box-sizing:border-box;">
-                    <span style="font-size:11px; color:var(--text-muted); margin-top:4px; display:block;">Enter a custom pause duration in seconds (21–300)</span>
+                    <input type="number" id="modal-override-anchor-duration-custom" min="1" max="300" placeholder="Enter seconds (1–300)" style="width:100%; padding:8px 10px; background:var(--bg-secondary); border:1px solid var(--border-color); border-radius:6px; color:var(--text-primary); font-size:14px; box-sizing:border-box;">
+                    <span style="font-size:11px; color:var(--text-muted); margin-top:4px; display:block;">Enter a custom pause duration in seconds (1–300)</span>
                 </div>
             </div>
 

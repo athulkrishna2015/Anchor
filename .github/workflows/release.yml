@@ -71,7 +71,7 @@ jobs:
         run: |
           set -e
           ver="${GITHUB_REF#refs/tags/v}"
-          prev=$(gh api "repos/${GITHUB_REPOSITORY}/tags?per_page=100" --jq "[.[].name | select(test(\"^v[0-9]+\\\\.[0-9]+\\\\.[0-9]+$\"))] | sort_by(ltrimstr(\"v\") | split(\".\") | map(tonumber)) | .[index(\"v$ver\") - 1] // \"\"")
+          prev=$(gh api "repos/${GITHUB_REPOSITORY}/tags?per_page=100" --jq "[.[].name | select(test(\"^v[0-9]+\\\\.[0-9]+\\\\.[0-9]+$\"))] | sort_by(ltrimstr(\"v\") | split(\".\") | map(tonumber)) | (index(\"v$ver\") // 0) as \$i | if \$i > 0 then .[\$i - 1] else \"\" end")
           printf 'Previous tag: %s\n' "${prev:-<none>}"
           xpi_name=""
           zip_name=$(ls anchor_chrome_v*.zip 2>/dev/null | head -n1 || true)
@@ -151,7 +151,7 @@ jobs:
           echo "Uploading $xpi to release ${{ github.ref_name }}"
           gh release upload "${{ github.ref_name }}" "$xpi" --clobber
           ver="${GITHUB_REF#refs/tags/v}"
-          prev=$(gh api "repos/${GITHUB_REPOSITORY}/tags?per_page=100" --jq "[.[].name | select(test(\"^v[0-9]+\\\\.[0-9]+\\\\.[0-9]+$\"))] | sort_by(ltrimstr(\"v\") | split(\".\") | map(tonumber)) | .[index(\"v$ver\") - 1] // \"\"")
+          prev=$(gh api "repos/${GITHUB_REPOSITORY}/tags?per_page=100" --jq "[.[].name | select(test(\"^v[0-9]+\\\\.[0-9]+\\\\.[0-9]+$\"))] | sort_by(ltrimstr(\"v\") | split(\".\") | map(tonumber)) | (index(\"v$ver\") // 0) as \$i | if \$i > 0 then .[\$i - 1] else \"\" end")
           zip_name=$(ls anchor_chrome_v*.zip 2>/dev/null | head -n1 || true)
           if [ -z "$zip_name" ]; then zip_name="[CHROMIUM_ZIP_FILENAME]"; fi
           python3 tools/build_release_notes.py \

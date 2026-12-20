@@ -17,12 +17,8 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from tools.build_release_notes import (  # noqa: E402
-    AMO_URL,
     REPO,
-    REPO_URL,
     build_release_body,
-    clean_inline,
-    first_sentence,
     section_for_version,
 )
 
@@ -100,8 +96,13 @@ def legacy_body(raw: str) -> str:
     return body
 
 
+def _semver_key(tag: str) -> tuple[int, ...]:
+    nums = re.findall(r"\d+", tag)
+    return tuple(int(n) for n in nums) if nums else (0,)
+
+
 def ordered_tags(releases: list[dict]) -> dict[str, str | None]:
-    tags = sorted(r["tag_name"] for r in releases)
+    tags = sorted((r["tag_name"] for r in releases), key=_semver_key)
     return {tag: (tags[i - 1] if i else None) for i, tag in enumerate(tags)}
 
 

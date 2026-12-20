@@ -1,5 +1,5 @@
 import os
-import sys
+import glob
 import zipfile
 import json
 import datetime
@@ -93,7 +93,7 @@ def create_addon(browser, version_override=None):
     if browser == "firefox":
         manifest = transform_manifest_for_firefox(manifest)
 
-    with zipfile.ZipFile(filename, 'w') as zipf:
+    with zipfile.ZipFile(filename, 'w', compression=zipfile.ZIP_DEFLATED) as zipf:
         for source_path, archive_path in iter_extension_files():
             zipf.write(source_path, archive_path)
 
@@ -139,8 +139,6 @@ def sign_firefox(version_override=None):
         # Cleanup safely
         if os.path.exists(FIREFOX_TEMP_BUILD_DIR):
             shutil.rmtree(FIREFOX_TEMP_BUILD_DIR, ignore_errors=True)
-
-import glob
 
 def clean_old_builds(new_chrome_file, new_firefox_file):
     """Delete old built extension packages in the root directory, preserving the newly built ones."""
