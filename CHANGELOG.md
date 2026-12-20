@@ -2,6 +2,20 @@
 
 All notable changes to the Anchor extension will be documented in this file.
 
+## [4.0.4] - 2026-12-20
+
+### Added
+- **Local logs**: Anchor now records interventions, slider choices, navigation, and errors locally (capped at 300 entries, pruned oldest-first). Dashboard → Logs lists them newest-first and can export JSON or clear them — attach an export when reporting a bug so failures can be traced across page reloads and background restarts.
+
+### Changed
+- **Faster status checks**: pages that aren't targets no longer load the full attempts history, and per-site intervention overrides now inherit from the matched parent domain (e.g. `youtube.com` settings apply on `music.youtube.com`) unless an exact-domain override exists.
+- **Strict focus schedule**: the dashboard strict lock now respects scheduled days, and the popup quick toggle is locked during strict focus hours so settings can't be changed around the lock.
+
+### Fixed
+- **Lost writes**: log appends and tab-bypass persistence are serialized, so concurrent tabs or a background-worker restart can no longer drop log entries or resurrect bypasses for closed tabs.
+- **Custom pause duration**: the custom seconds field now accepts 1–300 (matching its clamp) instead of silently forcing a 21-second minimum.
+- **Slider logging**: choosing a visit time on the slider now records a `slider.set` entry, and log batches the background worker misses are requeued instead of dropped.
+
 ## [4.0.3] - 2026-12-19
 
 ### Added
