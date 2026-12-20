@@ -54,8 +54,18 @@ function flushAnchorLogs() {
     if (anchorLogBuffer.length === 0) return;
     anchorLogFlushing = true;
     var batch = anchorLogBuffer.splice(0, anchorLogBuffer.length);
-    extSendMessage({type: "batchLogs", logs: batch}, function() {
+    extSendMessage({type: "batchLogs", logs: batch}, function(response) {
         anchorLogFlushing = false;
+        if (response === undefined) {
+            // Background worker unreachable/asleep: the batch was spliced out
+            // above, so put it back for the next flush instead of dropping
+            // it. (A duplicate here is fine; a gap hides the very bugs the
+            // logs exist to catch.)
+            anchorLogBuffer = batch.concat(anchorLogBuffer);
+            if (anchorLogBuffer.length > ANCHOR_LOG_MAX) {
+                anchorLogBuffer = anchorLogBuffer.slice(anchorLogBuffer.length - ANCHOR_LOG_MAX);
+            }
+        }
         if (anchorLogBuffer.length > 0) flushAnchorLogs();
     });
 }
@@ -875,6 +885,7 @@ function runAnchorIntervention(settings, onComplete) {
             // must not fire the completion path twice.
             proceedBtn.prop('disabled', true);
             let selectedMins = parseInt(slider.val());
+            anchorLog('slider', 'set', selectedMins + ' min');
             logAttempt('opened');
 
             // The visit window and the next check-in use the same selected duration.
