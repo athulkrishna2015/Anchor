@@ -64,7 +64,7 @@ def copy_unpacked_build(destination, manifest):
     if os.path.exists(destination):
         shutil.rmtree(destination)
 
-    shutil.copytree(CHROME_BUILD_DIR, destination)
+    shutil.copytree(CHROME_BUILD_DIR, destination, ignore=shutil.ignore_patterns(".*"))
     with open(os.path.join(destination, "manifest.json"), "w") as f:
         json.dump(manifest, f, indent=2)
 

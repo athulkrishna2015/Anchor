@@ -40,7 +40,8 @@ $(document).ready(function() {
             scheduleDays = (res.scheduleDays.length === 0) ? [] : (validDays.length ? validDays : [0, 1, 2, 3, 4, 5, 6]);
         }
         var now = new Date();
-        if (!scheduleDays.includes(now.getDay())) return false;
+        var currentDay = now.getDay();
+        var prevDay = (currentDay + 6) % 7;
         function toMins(v, fb) {
             var pt = String(v || '').split(':');
             var hh = parseInt(pt[0], 10), mm = parseInt(pt[1], 10);
@@ -50,7 +51,9 @@ $(document).ready(function() {
         var cur = now.getHours() * 60 + now.getMinutes();
         var st = toMins(res.scheduleStart, 9 * 60);
         var en = toMins(res.scheduleEnd, 17 * 60);
-        return (st <= en) ? (cur >= st && cur <= en) : (cur >= st || cur <= en);
+        return (st <= en)
+            ? (scheduleDays.includes(currentDay) && cur >= st && cur <= en)
+            : ((scheduleDays.includes(currentDay) && cur >= st) || (scheduleDays.includes(prevDay) && cur <= en));
     }
 
     let activeTabDomain = "";
@@ -140,7 +143,8 @@ $(document).ready(function() {
                         // Current site is blocked by default -> Option to exclude it
                         $("#btn-quick-toggle").text(`Exclude ${activeTabDomain}`);
                         $("#btn-quick-toggle").off('click').click(function() {
-                            exclusions.push(activeTabDomain);
+                            $(this).prop('disabled', true);
+                            if (!exclusions.includes(activeTabDomain)) exclusions.push(activeTabDomain);
                             chrome.storage.local.set({ exclusions: exclusions }, function() {
                                 if (activeTabId) chrome.tabs.reload(activeTabId);
                                 window.close();
@@ -162,7 +166,8 @@ $(document).ready(function() {
                         // Current site is allowed by default -> Option to block it (add to allowlist)
                         $("#btn-quick-toggle").text(`Block ${activeTabDomain}`);
                         $("#btn-quick-toggle").off('click').click(function() {
-                            allowlist.push(activeTabDomain);
+                            $(this).prop('disabled', true);
+                            if (!allowlist.includes(activeTabDomain)) allowlist.push(activeTabDomain);
                             chrome.storage.local.set({ allowlist: allowlist }, function() {
                                 if (activeTabId) chrome.tabs.reload(activeTabId);
                                 window.close();

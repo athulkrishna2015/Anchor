@@ -1,0 +1,291 @@
+package com.athulkrishna.anchor.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
+import android.content.Intent
+import android.provider.Settings
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.athulkrishna.anchor.domain.AnchorEngine
+import com.athulkrishna.anchor.service.AnchorDeviceAdminReceiver
+import java.util.UUID
+import com.athulkrishna.anchor.domain.OperatingMode
+import com.athulkrishna.anchor.ui.MainViewModel
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun SchedulesAndSettingsScreen(viewModel: MainViewModel) {
+    val settings by viewModel.settings.collectAsState()
+    val logs by viewModel.logs.collectAsState()
+    val batchedNotifications by viewModel.batchedNotifications.collectAsState()
+    val context = LocalContext.current
+    val strictLocked = viewModel.isStrictLockedNow()
+    val timeFmt = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        // Focus Schedules (with overnight & strict lock support)
+        item {
+            Text("Repeating Focus Schedules", style = MaterialTheme.typography.titleLarge)
+        }
+
+        items(settings.schedules, key = { it.id }) { sched ->
+            Card(
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(sched.name, style = MaterialTheme.typography.titleMedium)
+                            val range = String.format(
+                                "%02d:%02d – %02d:%02d",
+                                sched.startHour, sched.startMinute, sched.endHour, sched.endMinute
+                            )
+                            Text(
+                                text = "$range • ${if (sched.hardBlockApps) "Hard Block" else "Mindful Pause"}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = sched.enabled,
+                            enabled = !strictLocked,
+                            onCheckedChange = { enabled -> viewModel.upsertSchedule(sched.copy(enabled = enabled)) }
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = sched.strictLock,
+                            enabled = !strictLocked,
+                            onClick = { viewModel.upsertSchedule(sched.copy(strictLock = !sched.strictLock)) },
+                            label = { Text("Strict Lock") }
+                        )
+                        FilterChip(
+                            selected = sched.hardBlockApps,
+                            enabled = !strictLocked,
+                            onClick = { viewModel.upsertSchedule(sched.copy(hardBlockApps = !sched.hardBlockApps)) },
+                            label = { Text("Hard Block Apps") }
+                        )
+                    }
+                }
+            }
+        }
+
+        // Operating Mode & Block Protection (Regain parity)
+        item {
+            Card(
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Operating Mode & Anti-Bypass Protection", style = MaterialTheme.typography.titleMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OperatingMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = settings.operatingMode == mode,
+                                enabled = !strictLocked,
+                                onClick = { viewModel.updateSettingsIfUnlocked { it.copy(operatingMode = mode) } },
+                                label = { Text(if (mode == OperatingMode.ALLOWLIST) "Selected Apps Only" else "Block All Except Exclusions") }
+                            )
+                        }
+                    }
+                    ToggleSettingRow(
+                        title = "Uninstall & Settings Protection",
+                        subtitle = "Block Settings tamper screens (Uninstall / Force Stop / Accessibility Off) while protected",
+                        checked = settings.uninstallProtectionEnabled,
+                        enabled = !strictLocked,
+                        onCheckedChange = { v -> viewModel.updateSettingsIfUnlocked { it.copy(uninstallProtectionEnabled = v) } }
+                    )
+                    ToggleSettingRow(
+                        title = "Split-Screen & Floating Window Guard",
+                        subtitle = "Detect multi-window bypass attempts",
+                        checked = settings.splitScreenProtectionEnabled,
+                        enabled = !strictLocked,
+                        onCheckedChange = { v -> viewModel.updateSettingsIfUnlocked { it.copy(splitScreenProtectionEnabled = v) } }
+                    )
+                }
+            }
+        }
+
+        // Escalating Delay, Shared Daily Pool & Open Cap (ScreenZen + Mindova parity)
+        item {
+            Card(
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Escalating Friction & Shared Pool", style = MaterialTheme.typography.titleMedium)
+                    ToggleSettingRow(
+                        title = "Escalating Delay",
+                        subtitle = "+${settings.escalatingStepSeconds}s per open today (up to ${settings.escalatingMaxSeconds}s)",
+                        checked = settings.escalatingDelayEnabled,
+                        enabled = !strictLocked,
+                        onCheckedChange = { v -> viewModel.updateSettingsIfUnlocked { it.copy(escalatingDelayEnabled = v) } }
+                    )
+                    Text(
+                        text = "Shared Daily Distraction Pool: ${if (settings.sharedDailyPoolMinutes == 0) "Unlimited" else "${settings.sharedDailyPoolMinutes} min"}",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(0, 30, 45, 60, 90).forEach { mins ->
+                            FilterChip(
+                                selected = settings.sharedDailyPoolMinutes == mins,
+                                enabled = !strictLocked,
+                                onClick = { viewModel.updateSettingsIfUnlocked { it.copy(sharedDailyPoolMinutes = mins) } },
+                                label = { Text(if (mins == 0) "Off" else "${mins}m") }
+                            )
+                        }
+                    }
+                    Text(
+                        text = "Daily Open-Count Cap: ${if (settings.dailyOpenCap == 0) "Unlimited" else "${settings.dailyOpenCap} opens/day"}",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(0, 5, 10, 15, 25).forEach { cap ->
+                            FilterChip(
+                                selected = settings.dailyOpenCap == cap,
+                                enabled = !strictLocked,
+                                onClick = { viewModel.updateSettingsIfUnlocked { it.copy(dailyOpenCap = cap) } },
+                                label = { Text(if (cap == 0) "Off" else "$cap") }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Notification Silencing & Physical NFC/QR + Device Admin Lock
+        item {
+            Card(
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Notification Silencing & Physical Unlock", style = MaterialTheme.typography.titleMedium)
+                    ToggleSettingRow(
+                        title = "Silence & Batch Blocked Notifications",
+                        subtitle = "Suppress distracting alerts during Focus/Strict sessions (${batchedNotifications.size} batched)",
+                        checked = settings.silenceBlockedNotifications,
+                        enabled = !strictLocked,
+                        onCheckedChange = { v -> viewModel.updateSettingsIfUnlocked { it.copy(silenceBlockedNotifications = v) } }
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = {
+                            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                        }) {
+                            Text("Notification Access")
+                        }
+                        if (batchedNotifications.isNotEmpty()) {
+                            OutlinedButton(onClick = { viewModel.repository.clearBatchedNotifications() }) {
+                                Text("Clear Digest")
+                            }
+                        }
+                    }
+                    ToggleSettingRow(
+                        title = "Physical NFC / QR Unlock",
+                        subtitle = if (settings.registeredUnlockToken.isBlank()) {
+                            "Require a physical NFC tag or printed QR code to unlock Strict Mode"
+                        } else {
+                            "Active token: ${settings.registeredUnlockToken}"
+                        },
+                        checked = settings.nfcQrUnlockEnabled,
+                        enabled = !strictLocked,
+                        onCheckedChange = { v ->
+                            viewModel.updateSettingsIfUnlocked {
+                                val token = it.registeredUnlockToken.ifBlank {
+                                    "ANCHOR-" + UUID.randomUUID().toString().take(8).uppercase(Locale.ROOT)
+                                }
+                                it.copy(nfcQrUnlockEnabled = v, registeredUnlockToken = token)
+                            }
+                        }
+                    )
+                    OutlinedButton(onClick = {
+                        val adminComponent = ComponentName(context, AnchorDeviceAdminReceiver::class.java)
+                        val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                            putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent)
+                            putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "Protects Anchor from accidental uninstallation during Strict Focus sessions.")
+                        }
+                        context.startActivity(intent)
+                    }) {
+                        Text("Enable Device Admin Uninstall Lock")
+                    }
+                }
+            }
+        }
+
+        // Local Diagnostic Logs (Anchor v4.0.4 parity)
+        item {
+            Card(
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Local Diagnostic Logs (${logs.size}/300)", style = MaterialTheme.typography.titleMedium)
+                        OutlinedButton(onClick = { viewModel.repository.clearLogs() }) {
+                            Text("Clear")
+                        }
+                    }
+                    if (logs.isEmpty()) {
+                        Text("No log entries yet.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } else {
+                        logs.takeLast(12).reversed().forEach { entry ->
+                            Text(
+                                text = "[${timeFmt.format(Date(entry.timestampMs))}] ${entry.level}: ${entry.message} ${entry.context}",
+                                fontFamily = FontFamily.Monospace,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Normal
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

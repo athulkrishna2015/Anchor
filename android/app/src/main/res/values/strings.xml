@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Anchor</string>
+    <string name="accessibility_service_label">Anchor App &amp; Reels Blocker</string>
+    <string name="accessibility_service_description">Detects distracting apps, short-form feeds (Reels/Shorts/Spotlight), and distracting websites on-device to show mindful pauses and enforce your focus limits. All data stays 100% offline on your device.</string>
+</resources>

@@ -47,6 +47,7 @@ $(document).ready(function() {
         if (typeof raw !== 'string') return '';
         var d = raw.trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0].split('?')[0].split('#')[0].split(':')[0];
         if (d.startsWith('www.')) d = d.substring(4);
+        else if (d.startsWith('m.')) d = d.substring(2);
         return d.replace(/\.+$/, '');
     }
 
@@ -71,7 +72,8 @@ $(document).ready(function() {
             scheduleDays = (rawDays.length === 0) ? [] : (validDays.length ? validDays : [0, 1, 2, 3, 4, 5, 6]);
         }
         let now = new Date();
-        if (!scheduleDays.includes(now.getDay())) return false;
+        let currentDay = now.getDay();
+        let prevDay = (currentDay + 6) % 7;
         function toMins(v, fb) {
             let pt = String(v || '').split(':');
             let hh = parseInt(pt[0], 10), mm = parseInt(pt[1], 10);
@@ -81,7 +83,9 @@ $(document).ready(function() {
         let cur = now.getHours() * 60 + now.getMinutes();
         let st = toMins(schedStart, 9 * 60);
         let en = toMins(schedEnd, 17 * 60);
-        return (st <= en) ? (cur >= st && cur <= en) : (cur >= st || cur <= en);
+        return (st <= en)
+            ? (scheduleDays.includes(currentDay) && cur >= st && cur <= en)
+            : ((scheduleDays.includes(currentDay) && cur >= st) || (scheduleDays.includes(prevDay) && cur <= en));
     }
 
     // Toast Save Notification
@@ -119,7 +123,16 @@ $(document).ready(function() {
             reelLimit: parseClampedInt("#setting--anchor-reel-limit", 10, 1, 10000),
             reelBuffer: parseClampedInt("#setting--anchor-reel-buffer", 2, 0, 1000),
             cpuSetting: $("#setting--anchor-cpu").val(),
-            showDepthIndicator: $("#setting--depth-indicator-enabled").is(":checked")
+            showDepthIndicator: $("#setting--depth-indicator-enabled").is(":checked"),
+            escalatingDelayEnabled: $("#setting--escalating-delay-enabled").is(":checked"),
+            escalatingStepSeconds: parseClampedInt("#setting--escalating-step", 5, 1, 60),
+            escalatingMaxSeconds: parseClampedInt("#setting--escalating-max", 60, 5, 300),
+            sharedDailyPoolMinutes: parseClampedInt("#setting--shared-pool-mins", 0, 0, 720),
+            dailyOpenCap: parseClampedInt("#setting--daily-open-cap", 0, 0, 200),
+            productiveRedirectUrl: ($("#setting--productive-redirect-url").val() || "").trim(),
+            ytStudyMode: $("#setting--yt-study-mode").is(":checked"),
+            feedEradicatorEnabled: $("#setting--feed-eradicator-enabled").is(":checked"),
+            feedGoalMessage: ($("#setting--feed-goal-message").val() || "").trim() || "Stay anchored on what matters today."
         };
 
         if (storageData.operatingMode === 'blocklist') {
@@ -162,6 +175,7 @@ $(document).ready(function() {
     }
 
     $("#setting--operating-mode").change(function() {
+        if (isStrictLocked) return;
         let newMode = $(this).val();
         chrome.storage.local.get(['exclusions', 'allowlist'], function(result) {
             let exclusions = result.exclusions || [];
@@ -200,7 +214,8 @@ $(document).ready(function() {
         'reInterventionEnabled', 'reInterventionInterval',
         'scheduleEnabled', 'scheduleStart', 'scheduleEnd', 'scheduleDays', 'scheduleStrict',
         'anchor_stats_total', 'anchor_stats_saved', 'anchor_stats_opened', 'anchor_attempts_log',
-        'customDepth', 'scrollBuffer', 'reelLimit', 'reelBuffer', 'cpuSetting', 'anchorEnabled', 'anchorType', 'showDepthIndicator', 'anchorHaptics'
+        'customDepth', 'scrollBuffer', 'reelLimit', 'reelBuffer', 'cpuSetting', 'anchorEnabled', 'anchorType', 'showDepthIndicator', 'anchorHaptics',
+        'escalatingDelayEnabled', 'escalatingStepSeconds', 'escalatingMaxSeconds', 'sharedDailyPoolMinutes', 'dailyOpenCap', 'productiveRedirectUrl', 'ytStudyMode', 'feedEradicatorEnabled', 'feedGoalMessage'
     ], function(result) {
         let activeMode = result.operatingMode || 'allowlist';
         let exclusions = result.exclusions || [];
@@ -244,6 +259,15 @@ $(document).ready(function() {
         $("#setting--anchor-reel-limit").val(reelLimit);
         $("#setting--anchor-reel-buffer").val(reelBuffer);
         $("#setting--anchor-cpu").val(cpuSetting);
+        $("#setting--escalating-delay-enabled").prop("checked", Boolean(result.escalatingDelayEnabled));
+        $("#setting--escalating-step").val(result.escalatingStepSeconds || 5);
+        $("#setting--escalating-max").val(result.escalatingMaxSeconds || 60);
+        $("#setting--shared-pool-mins").val(result.sharedDailyPoolMinutes || 0);
+        $("#setting--daily-open-cap").val(result.dailyOpenCap || 0);
+        $("#setting--productive-redirect-url").val(result.productiveRedirectUrl || "");
+        $("#setting--yt-study-mode").prop("checked", Boolean(result.ytStudyMode));
+        $("#setting--feed-eradicator-enabled").prop("checked", Boolean(result.feedEradicatorEnabled));
+        $("#setting--feed-goal-message").val(result.feedGoalMessage || "Stay anchored on what matters today.");
 
         if (schedEnabled) $("#schedule-sub-panel").css("display", "flex");
 
@@ -328,9 +352,8 @@ $(document).ready(function() {
 
         let siteStats = {};
         attemptsLog.forEach(log => {
-            let site = log.host || "";
+            let site = normalizeDomainInput(log.host || "");
             if (!site) return;
-            if (site.startsWith("www.")) site = site.substring(4);
             
             if (!siteStats[site]) {
                 siteStats[site] = { total: 0, saved: 0 };
@@ -345,8 +368,7 @@ $(document).ready(function() {
         let mode = result.operatingMode || 'allowlist';
         if (mode === 'allowlist' && result.allowlist) {
             result.allowlist.forEach(site => {
-                let cleanSite = site.trim().toLowerCase();
-                if (cleanSite.startsWith("www.")) cleanSite = cleanSite.substring(4);
+                let cleanSite = normalizeDomainInput(site);
                 if (cleanSite && !siteStats[cleanSite]) {
                     siteStats[cleanSite] = { total: 0, saved: 0 };
                 }
@@ -379,6 +401,7 @@ $(document).ready(function() {
 
     // Search bar functionality to add websites on Enter
     $("#website-search-input").keydown(function(e) {
+        if (isStrictLocked) return;
         if (e.key === 'Enter') {
             let site = normalizeDomainInput($(this).val());
 
@@ -501,11 +524,7 @@ $(document).ready(function() {
         // Load stats for this website
         chrome.storage.local.get(['anchor_attempts_log'], function(result) {
             let log = result.anchor_attempts_log || [];
-            let siteAttempts = log.filter(l => {
-                let logHost = l.host || "";
-                if (logHost.startsWith("www.")) logHost = logHost.substring(4);
-                return logHost === site;
-            });
+            let siteAttempts = log.filter(l => normalizeDomainInput(l.host || "") === site);
 
             let total = siteAttempts.length;
             let saved = siteAttempts.filter(l => l.action === 'saved').length;
@@ -551,14 +570,14 @@ $(document).ready(function() {
                 let allowlist = res.allowlist || [];
 
                 if (mode === 'allowlist') {
-                    let updatedAl = allowlist.filter(d => d !== activeDetailSite);
+                    let updatedAl = allowlist.filter(d => normalizeDomainInput(d) !== activeDetailSite);
                     chrome.storage.local.set({ allowlist: updatedAl }, function() {
                         $("#btn-back-to-overview").click();
                         reloadOverview();
                     });
                 } else {
                     // In blocklist, we stop blocking it by adding it to exclusions.
-                    if (!exclusions.includes(activeDetailSite)) {
+                    if (!exclusions.some(d => normalizeDomainInput(d) === activeDetailSite)) {
                         exclusions.push(activeDetailSite);
                         chrome.storage.local.set({ exclusions: exclusions }, function() {
                             $("#btn-back-to-overview").click();
@@ -722,6 +741,7 @@ $(document).ready(function() {
 
     // Reset Statistics Action
     $("#btn-reset-stats").click(function() {
+        if (isStrictLocked) return;
         if (confirm("Are you sure you want to reset all intervention statistics?")) {
             chrome.storage.local.set({
                 anchor_stats_total: 0,
@@ -737,7 +757,7 @@ $(document).ready(function() {
     // Update active UI card for intervention types
     function updateInterventionTypeUI(activeType) {
         $(".intervention-item").removeClass("active");
-        $(".btn-select-type").removeClass("active-type").text("Activate").prop("disabled", false);
+        $(".btn-select-type").removeClass("active-type").text("Activate").prop("disabled", isStrictLocked);
         
         let cardId = "";
         let btnId = "";
@@ -785,8 +805,15 @@ $(document).ready(function() {
         }
     });
 
+    let previewTimers = [];
+    function clearPreviewTimers() {
+        previewTimers.forEach(function(id) { clearTimeout(id); });
+        previewTimers = [];
+    }
+
     function runInterventionPreview(type) {
-        // Remove any existing preview overlays
+        // Cancel any timers from a previous preview before replacing the overlay
+        clearPreviewTimers();
         $("#anchor-overlay").remove();
 
         let overlay = $('<div id="anchor-overlay"></div>');
@@ -795,6 +822,7 @@ $(document).ready(function() {
         $("body").append(overlay);
 
         function closePreview() {
+            clearPreviewTimers();
             overlay.fadeOut(300, function() {
                 $(this).remove();
             });
@@ -824,25 +852,25 @@ $(document).ready(function() {
             let statsLabel = $('<div style="font-size: 14px; color: #71717a; text-align:center; margin-top:20px; font-family:\'Outfit\', sans-serif;">First attempt to open Instagram today (Preview)</div>');
             wrapper.append(statsLabel);
 
-            setTimeout(function() {
+            previewTimers.push(setTimeout(function() {
                 bubble.css({
                     "transform": "scale(1.35)",
                     "box-shadow": "0 0 45px rgba(6, 182, 212, 0.6)",
                     "background": "radial-gradient(circle, rgba(6, 182, 212, 0.2) 0%, rgba(6, 182, 212, 0.6) 100%)"
                 });
                 bubble.find(".breath-action").text("Inhale");
-            }, 500);
+            }, 500));
 
-            setTimeout(function() {
+            previewTimers.push(setTimeout(function() {
                 bubble.css({
                     "transform": "scale(0.9)",
                     "box-shadow": "0 0 15px rgba(6, 182, 212, 0.1)",
                     "background": "radial-gradient(circle, rgba(99, 102, 241, 0.05) 0%, rgba(99, 102, 241, 0.25) 100%)"
                 });
                 bubble.find(".breath-action").text("Exhale");
-            }, 4500);
+            }, 4500));
 
-            setTimeout(function() {
+            previewTimers.push(setTimeout(function() {
                 wrapper.empty();
                 wrapper.css({
                     "background": "#18181b",
@@ -863,7 +891,7 @@ $(document).ready(function() {
 
                 cancelBtn.click(closePreview);
                 proceedBtn.click(closePreview);
-            }, 8500);
+            }, 8500));
 
         } else if (type === 'minimalBreath') {
             wrapper.css({
@@ -880,25 +908,25 @@ $(document).ready(function() {
             `);
             wrapper.append(bubble);
 
-            setTimeout(function() {
+            previewTimers.push(setTimeout(function() {
                 bubble.css({
                     "transform": "scale(1.35)",
                     "box-shadow": "0 0 45px rgba(6, 182, 212, 0.6)",
                     "background": "radial-gradient(circle, rgba(6, 182, 212, 0.2) 0%, rgba(6, 182, 212, 0.6) 100%)"
                 });
                 bubble.find(".breath-action").text("Inhale");
-            }, 500);
+            }, 500));
 
-            setTimeout(function() {
+            previewTimers.push(setTimeout(function() {
                 bubble.css({
                     "transform": "scale(0.9)",
                     "box-shadow": "0 0 15px rgba(6, 182, 212, 0.1)",
                     "background": "radial-gradient(circle, rgba(99, 102, 241, 0.05) 0%, rgba(99, 102, 241, 0.25) 100%)"
                 });
                 bubble.find(".breath-action").text("Exhale");
-            }, 4500);
+            }, 4500));
 
-            setTimeout(function() {
+            previewTimers.push(setTimeout(function() {
                 wrapper.empty();
                 wrapper.css({
                     "background": "#18181b",
@@ -919,7 +947,7 @@ $(document).ready(function() {
 
                 cancelBtn.click(closePreview);
                 proceedBtn.click(closePreview);
-            }, 8500);
+            }, 8500));
 
         } else if (type === 'typeRandomText') {
             wrapper.append('<div class="anchor-title" style="font-size:26px; font-weight:700; margin-bottom:8px; color:#cbd5e1; text-align:center; font-family:\'Outfit\', sans-serif;">Solve the math problem to unlock</div>');
@@ -986,9 +1014,16 @@ $(document).ready(function() {
             'anchor_stats_total', 'anchor_stats_saved', 'anchor_stats_opened', 'anchor_attempts_log',
             'customDepth', 'scrollBuffer', 'reelLimit', 'reelBuffer', 'cpuSetting', 'anchorEnabled', 'anchorType', 'showDepthIndicator'
         ], function(result) {
-            if (isStrictLocked) {
-                let inSched = isWithinFocusSchedule(result.scheduleEnabled, result.scheduleStart, result.scheduleEnd, result.scheduleDays);
-                if (!inSched || !result.scheduleStrict) { location.reload(); return; }
+            let shouldLock = Boolean(result.scheduleEnabled && result.scheduleStrict && isWithinFocusSchedule(result.scheduleEnabled, result.scheduleStart, result.scheduleEnd, result.scheduleDays));
+            if (isStrictLocked && !shouldLock) {
+                location.reload();
+                return;
+            }
+            if (!isStrictLocked && shouldLock) {
+                isStrictLocked = true;
+                $("#strict-warning-banner").show();
+                $("input, select, textarea, button").prop("disabled", true);
+                $("#btn-back-to-overview, #btn-logs-refresh, #btn-logs-export, #anchor-update-dismiss").prop("disabled", false);
             }
             let activeMode = result.operatingMode || 'allowlist';
             let exclusions = result.exclusions || [];
@@ -1010,11 +1045,7 @@ $(document).ready(function() {
             // If details view is active, refresh it
             if (activeDetailSite) {
                 let log = result.anchor_attempts_log || [];
-                let siteAttempts = log.filter(l => {
-                    let logHost = l.host || "";
-                    if (logHost.startsWith("www.")) logHost = logHost.substring(4);
-                    return logHost === activeDetailSite;
-                });
+                let siteAttempts = log.filter(l => normalizeDomainInput(l.host || "") === activeDetailSite);
 
                 let total = siteAttempts.length;
                 let saved = siteAttempts.filter(l => l.action === 'saved').length;

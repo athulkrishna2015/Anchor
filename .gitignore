@@ -8,3 +8,12 @@ firefox_build/
 zen-test-profile/
 firefox_temp_build/
 web-ext-artifacts/
+
+# Anchor Android build & signing secrets
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.keystore
+*.jks
+android/.kotlin/

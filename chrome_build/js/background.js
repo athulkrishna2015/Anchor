@@ -35,6 +35,36 @@ function anchorLog(level, msg, ctx) {
     } catch (e) {}
 }
 
+const SHARED_POOL_KEY = "anchor_shared_pool_usage";
+
+function getLocalDateKey(dateObj) {
+    let d = dateObj || new Date();
+    let y = d.getFullYear();
+    let m = String(d.getMonth() + 1).padStart(2, '0');
+    let day = String(d.getDate()).padStart(2, '0');
+    return y + '-' + m + '-' + day;
+}
+
+function computeEffectiveAnchorDuration(baseDuration, opensToday, escalatingEnabled, stepSec, maxSec) {
+    let base = clampNum(baseDuration, 5, 1, 300);
+    if (!escalatingEnabled) return base;
+    let step = clampNum(stepSec, 5, 1, 60);
+    let maxVal = Math.max(base, clampNum(maxSec, 60, 5, 300));
+    let opens = Math.max(0, parseInt(opensToday, 10) || 0);
+    return Math.min(maxVal, base + (opens * step));
+}
+
+function sanitizeRedirectUrl(raw) {
+    if (!raw || typeof raw !== 'string') return '';
+    let trimmed = raw.trim();
+    if (!trimmed) return '';
+    try {
+        let u = new URL(trimmed);
+        if (u.protocol === 'https:' || u.protocol === 'http:') return u.href;
+    } catch (e) {}
+    return '';
+}
+
 function normalizeDomain(host) {
     if (!host || typeof host !== 'string') return '';
     var d = host.trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0].split(':')[0].replace(/\.+$/, '');
@@ -57,11 +87,30 @@ function clampNum(value, fallback, min, max) {
     return Math.min(max, Math.max(min, n));
 }
 
+function parseBypassEntry(raw) {
+    if (typeof raw === 'number' && Number.isFinite(raw)) {
+        return { expiry: raw, domain: '' };
+    }
+    if (raw && typeof raw === 'object' && Number.isFinite(raw.expiry)) {
+        return { expiry: raw.expiry, domain: normalizeDomain(raw.domain || '') };
+    }
+    return null;
+}
+
+function isTabBypassedForDomain(tabId, domain, now) {
+    var entry = parseBypassEntry(bypassedTabs[tabId]);
+    if (!entry || !(entry.expiry > now)) return false;
+    // Domain-bound bypasses only apply to the domain that earned them.
+    if (entry.domain && domain && entry.domain !== domain) return false;
+    return true;
+}
+
 function mergeBypassedTabs(saved) {
     if (!saved || typeof saved !== 'object') return;
     var now = Date.now();
     Object.keys(saved).forEach(function(k) {
-        if (saved[k] > now) bypassedTabs[k] = saved[k];
+        var entry = parseBypassEntry(saved[k]);
+        if (entry && entry.expiry > now) bypassedTabs[k] = entry;
     });
 }
 
@@ -75,9 +124,14 @@ function persistBypassedTabs(removedTabId) {
                     delete merged[removedTabId];
                     delete merged[String(removedTabId)];
                 }
-                Object.keys(merged).forEach(function(k) { if (!(merged[k] > now)) delete merged[k]; });
+                Object.keys(merged).forEach(function(k) {
+                    var e = parseBypassEntry(merged[k]);
+                    if (!e || !(e.expiry > now)) delete merged[k];
+                    else merged[k] = e;
+                });
                 Object.keys(bypassedTabs).forEach(function(k) {
-                    if (bypassedTabs[k] > now) merged[k] = bypassedTabs[k];
+                    var e = parseBypassEntry(bypassedTabs[k]);
+                    if (e && e.expiry > now) merged[k] = e;
                     else delete bypassedTabs[k];
                 });
                 chrome.storage.local.set({ [BYPASSED_TABS_KEY]: merged }, function() { resolve(); });
@@ -87,8 +141,8 @@ function persistBypassedTabs(removedTabId) {
     return bypassQueue;
 }
 
-function rememberBypass(tabId, expiry) {
-    bypassedTabs[tabId] = expiry;
+function rememberBypass(tabId, expiry, domain) {
+    bypassedTabs[tabId] = { expiry: expiry, domain: normalizeDomain(domain || '') };
     persistBypassedTabs();
     return expiry;
 }
@@ -112,13 +166,16 @@ chrome.runtime.onMessage.addListener(
                 if (!response.ok) throw new Error('favicon HTTP ' + response.status);
                 return response.blob();
             })
-            .then(blob => {
-                let reader = new FileReader();
-                reader.onloadend = function() {
-                    sendResponse({dataUrl: reader.result});
+            .then(blob => blob.arrayBuffer().then(buf => {
+                let bytes = new Uint8Array(buf);
+                let binary = '';
+                let chunkSize = 0x8000;
+                for (let i = 0; i < bytes.length; i += chunkSize) {
+                    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
                 }
-                reader.readAsDataURL(blob);
-            })
+                let mime = (blob.type && blob.type.startsWith('image/')) ? blob.type : 'image/png';
+                sendResponse({dataUrl: `data:${mime};base64,${btoa(binary)}`});
+            }))
             .catch(err => {
                 sendResponse({error: err.toString()});
             });
@@ -152,7 +209,7 @@ chrome.runtime.onMessage.addListener(
                 // 'once' mode: remember this tab only, no domain cooldown.
                 expiry = Date.now() + ONCE_MODE_BYPASS_MS;
             }
-            rememberBypass(tabId, expiry);
+            rememberBypass(tabId, expiry, domain);
             sendResponse({ success: true });
         });
         return true;
@@ -168,7 +225,7 @@ chrome.runtime.onMessage.addListener(
         } catch(e) {}
 
         let expiry = Date.now() + durationMinutes * 60 * 1000;
-        rememberBypass(tabId, expiry);
+        rememberBypass(tabId, expiry, domain);
         if (domain) {
             chrome.storage.local.set({ ["cooldown_" + domain]: expiry });
         }
@@ -258,6 +315,10 @@ chrome.runtime.onMessage.addListener(
           'reInterventionEnabled', 'reInterventionInterval', 'reInterventionMode',
           'reInterventionScrollMult', 'reInterventionType',
           'anchorHaptics', 'showDepthIndicator',
+          'escalatingDelayEnabled', 'escalatingStepSeconds', 'escalatingMaxSeconds',
+          'sharedDailyPoolMinutes', 'dailyOpenCap',
+          'ytStudyMode', 'feedEradicatorEnabled', 'feedGoalMessage', 'productiveRedirectUrl',
+          SHARED_POOL_KEY,
           BYPASSED_TABS_KEY, cooldownKey, domainSettingsKey
       ];
 
@@ -322,7 +383,10 @@ chrome.runtime.onMessage.addListener(
                   isExcluded: true,
                   isTarget: isTarget,
                   attemptsCount24h: 0,
-                  savedStreakDays: 0
+                  savedStreakDays: 0,
+                  ytStudyMode: currentStatus === 1 && Boolean(result.ytStudyMode),
+                  feedEradicatorEnabled: currentStatus === 1 && Boolean(result.feedEradicatorEnabled),
+                  feedGoalMessage: result.feedGoalMessage || 'Stay anchored on what matters today.'
               });
               return;
           }
@@ -361,16 +425,17 @@ chrome.runtime.onMessage.addListener(
 
           // Check if there is an active bypass cooldown/session for this tab or domain
           let anchorBypassMode = result.anchorBypassMode || 'cooldown';
+          let nowMs = Date.now();
           if (anchorBypassMode === 'cooldown') {
                let cooldownVal = result[cooldownKey];
-               if (cooldownVal && Date.now() < cooldownVal) {
-                    activeCooldownRemainingMinutes = Math.max(1, Math.ceil((cooldownVal - Date.now()) / (60 * 1000)));
-                    if (request.navigationType !== 'reload' && sender.tab && bypassedTabs[sender.tab.id]) {
+               if (cooldownVal && nowMs < cooldownVal) {
+                    activeCooldownRemainingMinutes = Math.max(1, Math.ceil((cooldownVal - nowMs) / (60 * 1000)));
+                    if (request.navigationType !== 'reload' && sender.tab && isTabBypassedForDomain(sender.tab.id, domain, nowMs)) {
                         isExcluded = true;
                     }
                }
           } else if (anchorBypassMode === 'once') {
-               if (sender.tab && bypassedTabs[sender.tab.id]) {
+               if (sender.tab && isTabBypassedForDomain(sender.tab.id, domain, nowMs)) {
                     isExcluded = true;
                }
           }
@@ -397,18 +462,16 @@ chrome.runtime.onMessage.addListener(
           if (!isExcluded && currentStatus === 1 && scheduleEnabled) {
               let now = new Date();
               let currentDay = now.getDay();
-              if (!scheduleDays.includes(currentDay)) {
+              let prevDay = (currentDay + 6) % 7;
+              let currentTimeVal = now.getHours() * 60 + now.getMinutes();
+              let startTimeVal = parseTimeToMinutes(scheduleStart, 9 * 60);
+              let endTimeVal = parseTimeToMinutes(scheduleEnd, 17 * 60);
+              let inSchedule = (startTimeVal <= endTimeVal)
+                  ? (scheduleDays.includes(currentDay) && currentTimeVal >= startTimeVal && currentTimeVal <= endTimeVal)
+                  : ((scheduleDays.includes(currentDay) && currentTimeVal >= startTimeVal) ||
+                     (scheduleDays.includes(prevDay) && currentTimeVal <= endTimeVal));
+              if (!inSchedule) {
                   isExcluded = true;
-              } else {
-                  let currentTimeVal = now.getHours() * 60 + now.getMinutes();
-                  let startTimeVal = parseTimeToMinutes(scheduleStart, 9 * 60);
-                  let endTimeVal = parseTimeToMinutes(scheduleEnd, 17 * 60);
-                  let inSchedule = (startTimeVal <= endTimeVal)
-                      ? (currentTimeVal >= startTimeVal && currentTimeVal <= endTimeVal)
-                      : (currentTimeVal >= startTimeVal || currentTimeVal <= endTimeVal);
-                  if (!inSchedule) {
-                      isExcluded = true;
-                  }
               }
           }
 
@@ -438,12 +501,50 @@ chrome.runtime.onMessage.addListener(
                   return logHost === domain && (now - l.timestamp) <= dayMs;
               });
 
+              let todayKey = getLocalDateKey(new Date());
+              let opensToday = 0;
+              let domainOpensToday = 0;
+              attemptsLog.forEach(function(l) {
+                  if (l && l.action === 'opened' && Number.isFinite(l.timestamp)) {
+                      if (getLocalDateKey(new Date(l.timestamp)) === todayKey) {
+                          opensToday++;
+                          if (normalizeDomain(l.host || "") === domain) domainOpensToday++;
+                      }
+                  }
+              });
+              let escalatingDelayEnabled = Boolean(result.escalatingDelayEnabled);
+              let escalatingStepSeconds = clampNum(result.escalatingStepSeconds, 5, 1, 60);
+              let escalatingMaxSeconds = clampNum(result.escalatingMaxSeconds, 60, 5, 300);
+              let effectiveAnchorDuration = computeEffectiveAnchorDuration(
+                  anchorDurationVal, domainOpensToday, escalatingDelayEnabled, escalatingStepSeconds, escalatingMaxSeconds
+              );
+              let sharedDailyPoolMinutes = clampNum(result.sharedDailyPoolMinutes, 0, 0, 720);
+              let poolData = result[SHARED_POOL_KEY];
+              let sharedPoolUsedMinutes = (poolData && poolData.date === todayKey && Number.isFinite(poolData.minutes))
+                  ? poolData.minutes : 0;
+              let sharedPoolExhausted = sharedDailyPoolMinutes > 0 && sharedPoolUsedMinutes >= sharedDailyPoolMinutes;
+              let dailyOpenCap = clampNum(result.dailyOpenCap, 0, 0, 200);
+              let dailyOpenCapReached = dailyOpenCap > 0 && opensToday >= dailyOpenCap;
+
               sendResponse({
                   status: currentStatus,
                   isExcluded: isExcluded,
                   isTarget: isTarget,
                   attemptsCount24h: siteAttempts.length,
                   savedStreakDays: savedStreakDays,
+                  opensToday: opensToday,
+                  domainOpensToday: domainOpensToday,
+                  escalatingDelayEnabled: escalatingDelayEnabled,
+                  effectiveAnchorDuration: effectiveAnchorDuration,
+                  sharedDailyPoolMinutes: sharedDailyPoolMinutes,
+                  sharedPoolUsedMinutes: sharedPoolUsedMinutes,
+                  sharedPoolExhausted: sharedPoolExhausted,
+                  dailyOpenCap: dailyOpenCap,
+                  dailyOpenCapReached: dailyOpenCapReached,
+                  ytStudyMode: Boolean(result.ytStudyMode),
+                  feedEradicatorEnabled: Boolean(result.feedEradicatorEnabled),
+                  feedGoalMessage: result.feedGoalMessage || 'Stay anchored on what matters today.',
+                  productiveRedirectUrl: sanitizeRedirectUrl(result.productiveRedirectUrl),
                   customDepth: clampNum(result.customDepth, 10, 1, 1000),
                   cpuSetting: result.cpuSetting || 'high',
                   reelLimit: clampNum(result.reelLimit, 10, 1, 10000),
@@ -495,6 +596,27 @@ chrome.runtime.onMessage.addListener(
         var logs = Array.isArray(request.logs) ? request.logs : [];
         appendAnchorLogs(logs, Boolean(request.clear)).then(function() {
             sendResponse({ success: true });
+        });
+        return true;
+    }
+
+    if (request.type === "recordPoolMinutes") {
+        let addMins = clampNum(request.minutes, 1, 1, 60);
+        let todayKey = getLocalDateKey(new Date());
+        chrome.storage.local.get([SHARED_POOL_KEY, 'sharedDailyPoolMinutes'], function(r) {
+            let cur = r && r[SHARED_POOL_KEY];
+            let used = (cur && cur.date === todayKey && Number.isFinite(cur.minutes)) ? cur.minutes : 0;
+            let nextUsed = used + addMins;
+            let limit = clampNum(r && r.sharedDailyPoolMinutes, 0, 0, 720);
+            let update = {};
+            update[SHARED_POOL_KEY] = { date: todayKey, minutes: nextUsed };
+            chrome.storage.local.set(update, function() {
+                sendResponse({
+                    usedMinutes: nextUsed,
+                    limitMinutes: limit,
+                    exhausted: limit > 0 && nextUsed >= limit
+                });
+            });
         });
         return true;
     }

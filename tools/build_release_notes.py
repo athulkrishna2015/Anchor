@@ -263,7 +263,10 @@ def build_release_body(
 
 
 def previous_tag(tags: list[str], version: str) -> str | None:
-    dotted = [t for t in tags if re.fullmatch(r"v\d+\.\d+\.\d+", t)]
+    dotted = sorted(
+        {t for t in tags if re.fullmatch(r"v\d+\.\d+\.\d+", t)},
+        key=lambda t: tuple(int(part) for part in t[1:].split(".")),
+    )
     current = f"v{version}"
     if current not in dotted:
         return dotted[-1] if dotted else None

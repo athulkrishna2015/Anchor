@@ -1189,6 +1189,78 @@
                         </label>
                     </div>
                 </div>
+
+                <div style="border-top:1px solid var(--border-color); padding-top:20px; margin-top:20px;">
+                    <h4 style="margin:0 0 12px 0; color:#fff;">Smart Friction, Shared Pool &amp; Feed Surgery</h4>
+
+                    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:14px;">
+                        <div>
+                            <span style="font-size:14px; font-weight:600; color:#fff;">Escalating Delay</span>
+                            <div style="font-size:12px; color:var(--text-muted); line-height:1.4;">
+                                Increase intervention pause length on each repeated open today.
+                            </div>
+                        </div>
+                        <label class="switch">
+                            <input type="checkbox" id="setting--escalating-delay-enabled">
+                            <span class="slider"></span>
+                        </label>
+                    </div>
+
+                    <div style="display:flex; gap:12px; margin-bottom:16px; flex-wrap:wrap;">
+                        <div style="flex:1; min-width:130px;">
+                            <label for="setting--escalating-step" style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Step per open (sec)</label>
+                            <input type="number" id="setting--escalating-step" min="1" max="60" value="5" class="styled-select" style="width:100%; box-sizing:border-box;">
+                        </div>
+                        <div style="flex:1; min-width:130px;">
+                            <label for="setting--escalating-max" style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Max delay (sec)</label>
+                            <input type="number" id="setting--escalating-max" min="5" max="300" value="60" class="styled-select" style="width:100%; box-sizing:border-box;">
+                        </div>
+                        <div style="flex:1; min-width:150px;">
+                            <label for="setting--shared-pool-mins" style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Shared Daily Pool (min, 0=off)</label>
+                            <input type="number" id="setting--shared-pool-mins" min="0" max="720" value="0" class="styled-select" style="width:100%; box-sizing:border-box;">
+                        </div>
+                        <div style="flex:1; min-width:150px;">
+                            <label for="setting--daily-open-cap" style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Daily Open Cap (0=off)</label>
+                            <input type="number" id="setting--daily-open-cap" min="0" max="200" value="0" class="styled-select" style="width:100%; box-sizing:border-box;">
+                        </div>
+                    </div>
+
+                    <div style="margin-bottom:16px;">
+                        <label for="setting--productive-redirect-url" style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Productive Redirect URL (shown on limit screen)</label>
+                        <input type="text" id="setting--productive-redirect-url" class="styled-select" style="width:100%; box-sizing:border-box;" placeholder="https://ankiweb.net">
+                    </div>
+
+                    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:14px;">
+                        <div>
+                            <span style="font-size:14px; font-weight:600; color:#fff;">YouTube Study Mode</span>
+                            <div style="font-size:12px; color:var(--text-muted); line-height:1.4;">
+                                Hide YouTube home feed, sidebar recommendations, Shorts shelves, and comments while keeping search usable.
+                            </div>
+                        </div>
+                        <label class="switch">
+                            <input type="checkbox" id="setting--yt-study-mode">
+                            <span class="slider"></span>
+                        </label>
+                    </div>
+
+                    <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:12px;">
+                        <div>
+                            <span style="font-size:14px; font-weight:600; color:#fff;">Feed Eradicator (Reddit, X, LinkedIn, Facebook)</span>
+                            <div style="font-size:12px; color:var(--text-muted); line-height:1.4;">
+                                Hide infinite timelines while keeping direct links, search, and messages accessible.
+                            </div>
+                        </div>
+                        <label class="switch">
+                            <input type="checkbox" id="setting--feed-eradicator-enabled">
+                            <span class="slider"></span>
+                        </label>
+                    </div>
+
+                    <div>
+                        <label for="setting--feed-goal-message" style="display:block; font-size:12px; color:var(--text-muted); margin-bottom:4px;">Focus Goal Banner Message</label>
+                        <input type="text" id="setting--feed-goal-message" class="styled-select" style="width:100%; box-sizing:border-box;" placeholder="Stay anchored on what matters today.">
+                    </div>
+                </div>
             </div>
 
             <!-- Empty State Illustration -->
@@ -1316,7 +1388,7 @@
                     <option value="custom">Custom...</option>
                 </select>
                 <div id="modal-override-anchor-duration-custom-wrap" style="display:none; margin-top:10px;">
-                    <input type="number" id="modal-override-anchor-duration-custom" min="1" max="300" placeholder="Enter seconds (1–300)" style="width:100%; padding:8px 10px; background:var(--bg-secondary); border:1px solid var(--border-color); border-radius:6px; color:var(--text-primary); font-size:14px; box-sizing:border-box;">
+                    <input type="number" id="modal-override-anchor-duration-custom" min="1" max="300" placeholder="Enter seconds (1–300)" style="width:100%; padding:8px 10px; background:#27272a; border:1px solid var(--border-color); border-radius:6px; color:var(--text-main); font-size:14px; box-sizing:border-box;">
                     <span style="font-size:11px; color:var(--text-muted); margin-top:4px; display:block;">Enter a custom pause duration in seconds (1–300)</span>
                 </div>
             </div>
