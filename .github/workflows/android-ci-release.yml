@@ -130,7 +130,9 @@ jobs:
             android/anchor-android-v*-signed.aab
 
       - name: Publish Signed Release on GitHub Tag
-        if: (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/android-v')) && steps.keystore.outputs.has_keystore == 'true'
+        # android-v* tags only: v* tags belong to the extension release (release.yml),
+        # and publishing here on v* would overwrite its name/notes.
+        if: startsWith(github.ref, 'refs/tags/android-v') && steps.keystore.outputs.has_keystore == 'true'
         uses: softprops/action-gh-release@v2
         with:
           name: Anchor Android ${{ github.ref_name }}
