@@ -2,6 +2,15 @@
 
 All notable changes to the Anchor extension will be documented in this file.
 
+## [4.1.0] - 2026-12-30
+
+### Added
+- **Escalating delay**: pause duration can scale automatically with today's open count (configurable step and maximum).
+- **Shared daily distraction pool**: active minutes are tracked combined across all blocked domains, with a hard lock screen once the pool is exhausted — switching sites no longer bypasses the daily budget.
+- **Daily open-count cap & productive redirect**: distracting sites hard-lock once the daily open cap is reached, with a sanitized "Go to Productive Destination" button.
+- **Feed surgery & YouTube Study Mode**: optionally hides YouTube home recommendations, sidebar related videos, Shorts shelves, comments, and end screens, and replaces infinite timelines on Reddit, X, LinkedIn, and Facebook with a custom Focus Goal banner — even on non-blocked pages.
+- **Anchor Android**: new `android/` app in this repo with escalating delay, shared daily pool, daily open cap, notification silencing with batched digest during focus sessions, physical NFC/QR unlock, and device-admin uninstall lock, built and tested by GitHub Actions.
+
 ## [4.0.4] - 2026-12-20
 
 ### Added
