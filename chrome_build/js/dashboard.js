@@ -38,6 +38,58 @@ $(document).ready(function() {
     }
     anchorLogUI('ui', 'dashboard.open', document.referrer || '(none)');
 
+    // Check optional host permission (Firefox MV3 leaves <all_urls> OFF on fresh profiles)
+    (function setupHostPermissionBanner() {
+        const HOST_PERM = { origins: ["<all_urls>"] };
+        const permApi = (typeof browser !== "undefined" && browser.permissions)
+            ? browser.permissions
+            : (typeof chrome !== "undefined" && chrome.permissions ? chrome.permissions : null);
+        if (!permApi || !permApi.contains) return;
+
+        const check = function() {
+            const apply = function(granted) {
+                $("#anchor-host-perm-notice").toggle(!granted);
+            };
+            let called = false;
+            const done = function(g) { if (!called) { called = true; apply(Boolean(g)); } };
+            try {
+                const res = permApi.contains(HOST_PERM, done);
+                if (res && typeof res.then === "function") {
+                    res.then(done).catch(function() {});
+                }
+            } catch (e) {}
+        };
+
+        $("#btn-dashboard-grant-host-perm").click(function() {
+            if (!permApi.request) {
+                $("#anchor-host-perm-fallback").show();
+                return;
+            }
+            let called = false;
+            const onDone = function(granted) {
+                if (called) return;
+                called = true;
+                if (granted) {
+                    anchorLogUI('ui', 'host_perm.granted', '<all_urls>');
+                    $("#anchor-host-perm-notice").hide();
+                } else {
+                    anchorLogUI('warn', 'host_perm.denied', '<all_urls>');
+                    $("#anchor-host-perm-msg").text("Permission was denied. Anchor cannot intercept sites until enabled.");
+                    $("#anchor-host-perm-fallback").show();
+                }
+            };
+            try {
+                const res = permApi.request(HOST_PERM, onDone);
+                if (res && typeof res.then === "function") {
+                    res.then(onDone).catch(function() { onDone(false); });
+                }
+            } catch (e) {
+                onDone(false);
+            }
+        });
+        check();
+    })();
+
     function displayDomain(site) {
         var first = String(site || '').replace(/^www\./, '').replace(/^m\./, '').split('.')[0];
         return first.charAt(0).toUpperCase() + first.slice(1);

@@ -2,6 +2,63 @@ document.addEventListener("DOMContentLoaded", function() {
     let currentStep = 1;
     let selectedMode = "allowlist";
     let domains = [];
+    const HOST_PERM = { origins: ["<all_urls>"] };
+    const permApi = (typeof browser !== "undefined" && browser.permissions)
+        ? browser.permissions
+        : (typeof chrome !== "undefined" && chrome.permissions ? chrome.permissions : null);
+
+    function hasAllUrlsPermission(cb) {
+        if (!permApi || !permApi.contains) {
+            cb(true); // Unavailable API: do not block onboarding
+            return;
+        }
+        let called = false;
+        const done = function(granted) { if (!called) { called = true; cb(Boolean(granted)); } };
+        try {
+            const res = permApi.contains(HOST_PERM, done);
+            if (res && typeof res.then === "function") {
+                res.then(done).catch(function() { done(false); });
+            }
+        } catch (e) {
+            done(false);
+        }
+    }
+
+    function refreshHostPermissionBox() {
+        const box = document.getElementById("host-permission-box");
+        if (!box) return;
+        hasAllUrlsPermission(function(granted) {
+            box.style.display = granted ? "none" : "block";
+        });
+    }
+
+    const grantPermBtn = document.getElementById("btn-grant-host-permission");
+    if (grantPermBtn && permApi && permApi.request) {
+        grantPermBtn.addEventListener("click", function() {
+            const statusEl = document.getElementById("host-permission-status");
+            const fallbackEl = document.getElementById("host-permission-fallback");
+            let called = false;
+            const handleResult = function(granted) {
+                if (called) return;
+                called = true;
+                if (granted) {
+                    document.getElementById("host-permission-box").style.display = "none";
+                } else {
+                    if (statusEl) statusEl.textContent = "Anchor cannot run on websites until access is granted.";
+                    if (fallbackEl) fallbackEl.style.display = "block";
+                }
+            };
+            try {
+                const res = permApi.request(HOST_PERM, handleResult);
+                if (res && typeof res.then === "function") {
+                    res.then(handleResult).catch(function() { handleResult(false); });
+                }
+            } catch (e) {
+                handleResult(false);
+            }
+        });
+    }
+    refreshHostPermissionBox();
 
     // Step 1 to Step 2
     document.getElementById("btn-next-1").addEventListener("click", function() {

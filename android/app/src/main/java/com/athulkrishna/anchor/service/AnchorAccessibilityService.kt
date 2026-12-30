@@ -1,6 +1,7 @@
 package com.athulkrishna.anchor.service
 
 import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.content.Intent
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -24,15 +25,72 @@ class AnchorAccessibilityService : AccessibilityService() {
     private var lastReelsBackMs: Long = 0L
     private var reelsSwipeCount: Int = 0
     private var lastUrlChecked: String = ""
+    private var lastEventLogMs: Long = 0L
+    private var lastEventLogKey: String = ""
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        val repo = (application as? AnchorApplication)?.repository
+        val before = serviceInfo
+        repo?.addLog("a11y", "service.connected.before", formatServiceInfo(before))
+
+        // Samsung One UI can bind an upgraded/sideloaded service with empty
+        // AccessibilityServiceInfo (eventTypes=0, feedbackType=0, flags=0,
+        // timeout=0). Re-apply the dynamically configurable fields declared
+        // in accessibility_service_config.xml via setServiceInfo(). Note:
+        // capabilities/canRetrieveWindowContent come from the XML meta-data
+        // at bind time and cannot be forced on from here; if they remain 0,
+        // Android restricted-settings approval or an OEM bind issue is
+        // preventing full accessibility access.
+        val expectedEvents = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or
+            AccessibilityEvent.TYPE_VIEW_SCROLLED
+        val expectedFlags = AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
+            AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS or
+            AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS
+
+        val current = before ?: AccessibilityServiceInfo()
+        val needsRuntimeReapply = (current.eventTypes and expectedEvents) != expectedEvents ||
+            current.feedbackType == 0 ||
+            (current.flags and expectedFlags) != expectedFlags ||
+            current.notificationTimeout == 0L
+
+        if (needsRuntimeReapply) {
+            current.eventTypes = current.eventTypes or expectedEvents
+            if (current.feedbackType == 0) {
+                current.feedbackType = AccessibilityServiceInfo.FEEDBACK_GENERIC
+            }
+            current.flags = current.flags or expectedFlags
+            if (current.notificationTimeout == 0L) {
+                current.notificationTimeout = 120L
+            }
+            current.packageNames = null
+            runCatching { setServiceInfo(current) }
+                .onFailure { err ->
+                    repo?.addLog("error", "service.setInfo.failed", err.javaClass.simpleName)
+                }
+            repo?.addLog("a11y", "service.connected.after", formatServiceInfo(serviceInfo))
+        }
+
+        val effective = serviceInfo
+        if (effective == null || effective.eventTypes == 0 || effective.capabilities == 0) {
+            repo?.addLog(
+                "warn",
+                "service.restricted_or_empty",
+                "If sideloaded on Android 13+, open App info -> More -> Allow restricted settings, then toggle Accessibility off/on."
+            )
+        }
+    }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val evt = event ?: return
         val pkg = evt.packageName?.toString() ?: return
         val repo = (application as? AnchorApplication)?.repository ?: return
         val settings = repo.settings.value
+        val now = System.currentTimeMillis()
+        logEventRateLimited(repo, evt.eventType, pkg, now)
         if (!settings.masterEnabled) return
 
-        val now = System.currentTimeMillis()
         val isStrict = AnchorEngine.isStrictLockActive(settings, now, repo.isFocusSessionRunning)
 
         // 1. Uninstall & Accessibility Disable Protection when Strict Mode or Uninstall Protection is active
@@ -54,6 +112,7 @@ class AnchorAccessibilityService : AccessibilityService() {
             }
 
             if (AnchorEngine.isAppTargeted(pkg, settings, packageName)) {
+                repo.addLog("a11y", "rule.targeted", "$pkg mode=${settings.operatingMode.name}")
                 val appRule = settings.appRules.find { it.packageName == pkg }
                 val appLabel = appRule?.appName?.takeIf { it.isNotBlank() } ?: resolveAppLabel(pkg)
 
@@ -112,7 +171,11 @@ class AnchorAccessibilityService : AccessibilityService() {
                 if (shouldIntervene && !repo.isBypassActive(pkg, now)) {
                     launchIntervention(pkg, appLabel, hardBlockReason = null)
                     return
+                } else {
+                    repo.addLog("a11y", "rule.skipped", "$pkg intervene=$shouldIntervene bypass=${repo.isBypassActive(pkg, now)}")
                 }
+            } else {
+                repo.addLog("a11y", "rule.untargeted", "$pkg mode=${settings.operatingMode.name}")
             }
         }
 
@@ -246,6 +309,31 @@ class AnchorAccessibilityService : AccessibilityService() {
         for (i in 0 until node.childCount) {
             collectNodeMetadata(node.getChild(i), viewIds, descs, texts, depth + 1)
         }
+    }
+
+    private fun formatServiceInfo(info: AccessibilityServiceInfo?): String {
+        if (info == null) return "null"
+        val pkgs = info.packageNames?.joinToString(",") ?: "*"
+        return "eventTypes=0x${info.eventTypes.toString(16)} " +
+            "feedback=0x${info.feedbackType.toString(16)} " +
+            "flags=0x${info.flags.toString(16)} " +
+            "caps=0x${info.capabilities.toString(16)} " +
+            "timeout=${info.notificationTimeout} " +
+            "pkgs=$pkgs"
+    }
+
+    private fun logEventRateLimited(
+        repo: com.athulkrishna.anchor.data.AnchorRepository,
+        eventType: Int,
+        pkg: String,
+        nowMs: Long
+    ) {
+        val key = "$eventType:$pkg"
+        if (key == lastEventLogKey && nowMs - lastEventLogMs < 1500L) return
+        if (eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && nowMs - lastEventLogMs < 2000L) return
+        lastEventLogKey = key
+        lastEventLogMs = nowMs
+        repo.addLog("a11y", "event", "type=0x${eventType.toString(16)} pkg=$pkg")
     }
 
     override fun onInterrupt() {

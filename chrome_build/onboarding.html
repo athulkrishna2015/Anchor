@@ -404,6 +404,13 @@
                 <div class="suggest-tag" data-domain="x.com">🐦 X / Twitter</div>
             </div>
 
+            <div id="host-permission-box" style="display:none; background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.4); border-radius: 12px; padding: 14px; font-size: 13px; line-height: 1.45; color: #e2e8f0;">
+                <div style="font-weight: 700; margin-bottom: 4px;">Website access required (Firefox)</div>
+                <div id="host-permission-status" style="color: #cbd5e1; margin-bottom: 10px;">Allow Anchor to access websites so mindful pauses and sinking can run on your chosen sites.</div>
+                <button type="button" class="btn" id="btn-grant-host-permission" style="margin-top: 0; padding: 8px 16px; font-size: 13px;">Enable Website Access</button>
+                <div id="host-permission-fallback" style="display:none; margin-top: 8px; color: #fca5a5;">Permission was denied. You can enable it anytime in <code>about:addons</code> → Anchor → Permissions → <strong>Access your data for all websites</strong>.</div>
+            </div>
+
             <button class="btn" id="btn-finish" disabled>Save & Open Dashboard</button>
         </div>
     </div>

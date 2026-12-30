@@ -808,6 +808,14 @@
                 <button id="anchor-update-dismiss" style="float:right; font-size:12px; color:#a1a1aa; background:transparent; border:none; cursor:pointer; padding:0;">Dismiss</button>
             </div>
 
+            <!-- Shown only when <all_urls> host permission is missing (e.g. Firefox first run). -->
+            <div id="anchor-host-perm-notice" style="display:none; background:#1e293b; border:1px solid #38bdf8; border-radius:10px; padding:14px 18px; margin-bottom:20px; text-align:left;">
+                <div style="font-size:13px; font-weight:600; color:#fff; margin-bottom:4px;">Website access is disabled</div>
+                <div id="anchor-host-perm-msg" style="font-size:12px; color:#cbd5e1; margin-bottom:10px;">Enable access so Anchor can inject mindful pauses and scrolling limits on your target sites.</div>
+                <button class="btn-action" id="btn-dashboard-grant-host-perm">Enable Website Access</button>
+                <div id="anchor-host-perm-fallback" style="display:none; font-size:12px; color:#fca5a5; margin-top:8px;">Open <code>about:addons</code> → Anchor → Permissions and enable <strong>Access your data for all websites</strong>.</div>
+            </div>
+
             <div class="stats-grid">
                 <!-- Summary Card -->
                 <div class="stat-card">
