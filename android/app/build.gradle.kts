@@ -23,10 +23,8 @@ android {
         versionName = System.getenv("ANDROID_VERSION_NAME") ?: "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-    }
-
-    androidResources {
-        localeFilters += setOf("en")
+        // Locale filtering (AGP 8.7 spelling; localeFilters is newer AGP)
+        resourceConfigurations += setOf("en")
     }
 
     splits {
