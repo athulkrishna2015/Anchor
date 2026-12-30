@@ -2,6 +2,11 @@
 
 All notable changes to the Anchor extension will be documented in this file.
 
+## [1.1.1] - 2026-12-30
+
+### Changed
+- **Android release size**: per-ABI signed APKs (arm64-v8a, armeabi-v7a, x86_64) plus a universal APK and AAB, with locale filtering, packaging excludes, and R8/resource-shrinking optimizations. Universal APK is about 5% smaller; pick the arm64-v8a APK for most phones.
+
 ## [4.1.1] - 2026-12-30
 
 ### Changed
