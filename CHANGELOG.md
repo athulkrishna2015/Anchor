@@ -2,6 +2,11 @@
 
 All notable changes to the Anchor extension will be documented in this file.
 
+## [4.1.1] - 2026-12-30
+
+### Changed
+- **Firefox Add-ons version**: advanced the browser package version to 4.1.1 so AMO accepts the update after rejecting 1.1.0 as older than the approved 4.1.0 release; browser behavior is unchanged.
+
 ## [1.1.0] - 2026-12-30
 
 ### Fixed
