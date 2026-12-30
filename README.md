@@ -9,7 +9,21 @@ Anchor is a browser extension which plays on this feeling of sinking. The furthe
 In this version, we have integrated **mindful interventions** right at the front gate, styled with clean vanilla architectures. When you open a target distracting website, Anchor pauses your access, directing your focus back to the real world before habits take over.
 
 All our code is available on [GitHub](https://github.com/athulkrishna2015/Anchor) for you to play with and evolve.
-Install on firefox: https://addons.mozilla.org/en-US/firefox/addon/anchor-scroll-reel-blocker/
+
+## Download
+
+**Browser extension — v4.1.1**
+
+- **Firefox (recommended):** [Install from Firefox Add-ons](https://addons.mozilla.org/en-US/firefox/addon/anchor-scroll-reel-blocker/)
+- **Firefox (signed XPI, manual install):** [anchor_scroll_reel_blocker-4.1.1.xpi](https://github.com/athulkrishna2015/Anchor/releases/download/v4.1.1/anchor_scroll_reel_blocker-4.1.1.xpi)
+- **Chrome / Chromium (ZIP, load unpacked via `chrome://extensions`):** [anchor_chrome_v4.1.1.zip](https://github.com/athulkrishna2015/Anchor/releases/download/v4.1.1/anchor_chrome_v4.1.1_20261230_135354.zip)
+- [Extension release notes](https://github.com/athulkrishna2015/Anchor/releases/tag/v4.1.1)
+
+**Android app — 1.1.1**
+
+- **APK for most phones (arm64-v8a):** [anchor-android-v1.1.1-arm64-v8a-signed.apk](https://github.com/athulkrishna2015/Anchor/releases/download/android-v1.1.1/anchor-android-v1.1.1-arm64-v8a-signed.apk)
+- **Universal APK (any CPU):** [anchor-android-v1.1.1-universal-signed.apk](https://github.com/athulkrishna2015/Anchor/releases/download/android-v1.1.1/anchor-android-v1.1.1-universal-signed.apk)
+- [All Android builds (armeabi-v7a, x86_64, AAB) and release notes](https://github.com/athulkrishna2015/Anchor/releases/tag/android-v1.1.1)
 
 ---
 
