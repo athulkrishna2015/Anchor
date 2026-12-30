@@ -1646,13 +1646,16 @@ function startSharedPoolTracker(settings) {
     }, 60 * 1000);
 }
 
+var anchorStatusHandled = false;
+var anchorStatusStartedAt = Date.now();
 function requestStatusWithRetry(retriesLeft, navType) {
+    if (anchorStatusHandled) return;
     var currentUrl = window.location.href;
 
     // If the URL hasn't resolved to a real page yet (e.g. about:blank on a freshly
     // duplicated or new tab), wait a tick and retry rather than checking the wrong domain.
     if (!currentUrl || !currentUrl.startsWith('http')) {
-        if (retriesLeft > 0) {
+        if (retriesLeft > 0 && Date.now() - anchorStatusStartedAt < 20000) {
             setTimeout(function() {
                 requestStatusWithRetry(retriesLeft - 1, navType);
             }, 50);
@@ -1662,23 +1665,32 @@ function requestStatusWithRetry(retriesLeft, navType) {
         return;
     }
 
+    // Give a cold/asleep MV3 worker enough time to wake and answer. The old
+    // 4-second budget could expire before the first real reply arrived; the
+    // retry then issued a second request while the first was still in flight.
+    // anchorStatusHandled ensures only the first successful response runs the
+    // intervention path.
     extSendMessage({
         type: "status",
         url: currentUrl,
         navigationType: navType
     }, function(response) {
+        if (anchorStatusHandled) return;
         // Undefined means the background worker was unreachable/waking up — retry.
         if (response === undefined) {
-            if (retriesLeft > 0) {
+            if (retriesLeft > 0 && Date.now() - anchorStatusStartedAt < 20000) {
                 setTimeout(function() {
                     requestStatusWithRetry(retriesLeft - 1, navType);
                 }, 100);
             } else {
                 console.error("Anchor: Failed to contact background script after multiple retries. Showing page.");
+                anchorLog('error', 'status.timeout', currentUrl);
+                anchorStatusHandled = true;
                 removeHideStyle();
             }
             return;
         }
+        anchorStatusHandled = true;
 
         if (response && response.status == 1) {
             globalSettings = response;
@@ -1742,10 +1754,11 @@ function requestStatusWithRetry(retriesLeft, navType) {
         } else {
             removeHideStyle();
         }
-    });
+    }, 15000);
 }
 
 // Capture navigation type once up front before the document mutates,
-// then start with up to 30 retries (spread over ~2 seconds).
+// then start with up to 30 retries for a cold MV3 worker. Retries are also
+// bounded by a 20-second elapsed-time budget in requestStatusWithRetry().
 requestStatusWithRetry(30, getAnchorNavigationType());
 
