@@ -99,6 +99,7 @@ class InterventionActivity : ComponentActivity() {
         val isReIntervention = intent.getBooleanExtra(EXTRA_IS_REINTERVENTION, false)
         val isPreview = intent.getBooleanExtra(EXTRA_IS_PREVIEW, false)
         val previewTypeName = intent.getStringExtra(EXTRA_PREVIEW_TYPE)
+        val productivePackage = intent.getStringExtra(EXTRA_PRODUCTIVE_PACKAGE).orEmpty()
 
         val repo = (application as AnchorApplication).repository
         val settings = repo.settings.value
@@ -113,10 +114,10 @@ class InterventionActivity : ComponentActivity() {
             else -> appRule?.interventionTypeOverride ?: settings.interventionType
         }
 
-        val effectiveDuration = AnchorEngine.effectiveInterventionDurationSeconds(
-            baseSeconds = settings.baseDurationSeconds,
+        val effectiveDuration = AnchorEngine.effectiveEscalatingDurationSeconds(
+            settings = settings,
             perAppOverrideSeconds = appRule?.customDurationSeconds,
-            attemptsLast24h = attempts24h
+            opensToday = repo.countOpensToday(now)
         )
         val maxSliderMins = (appRule?.reInterventionIntervalMinutes ?: settings.reInterventionIntervalMinutes).coerceIn(1, 120)
         val visitStartedAt = repo.getVisitStartedAt(pkg)
@@ -144,6 +145,17 @@ class InterventionActivity : ComponentActivity() {
                     isPreview = isPreview,
                     onBuzz = { ms -> if (settings.hapticsEnabled) vibrateOnce(this, ms) },
                     onSaveAndExit = { exitToHome(isPreview, pkg, appLabel, recordSave = !isPreview) },
+                    productivePackage = productivePackage,
+                    onGoProductive = {
+                        val target = if (productivePackage.isNotBlank()) packageManager.getLaunchIntentForPackage(productivePackage) else null
+                        if (target != null) {
+                            target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            startActivity(target)
+                            finish()
+                        } else {
+                            exitToHome(isPreview, pkg, appLabel, recordSave = !isPreview)
+                        }
+                    },
                     onProceed = { chosenMinutes, intention ->
                         if (isPreview) {
                             finish()
@@ -201,6 +213,7 @@ class InterventionActivity : ComponentActivity() {
         const val EXTRA_IS_REINTERVENTION = "extra_is_reintervention"
         const val EXTRA_IS_PREVIEW = "extra_is_preview"
         const val EXTRA_PREVIEW_TYPE = "extra_preview_type"
+        const val EXTRA_PRODUCTIVE_PACKAGE = "extra_productive_package"
     }
 }
 
@@ -220,6 +233,8 @@ private fun InterventionFlowScreen(
     isPreview: Boolean,
     onBuzz: (Long) -> Unit,
     onSaveAndExit: () -> Unit,
+    productivePackage: String = "",
+    onGoProductive: () -> Unit = {},
     onProceed: (chosenMinutes: Int?, intention: String?) -> Unit
 ) {
     var stage by remember {
@@ -293,6 +308,16 @@ private fun InterventionFlowScreen(
                         textAlign = TextAlign.Center
                     )
                     Spacer(Modifier.height(32.dp))
+                    if (productivePackage.isNotBlank()) {
+                        Button(
+                            onClick = onGoProductive,
+                            modifier = Modifier.fillMaxWidth().height(54.dp),
+                            shape = RoundedCornerShape(28.dp)
+                        ) {
+                            Text("Go to Productive Destination", style = MaterialTheme.typography.titleMedium)
+                        }
+                        Spacer(Modifier.height(12.dp))
+                    }
                     Button(
                         onClick = onSaveAndExit,
                         modifier = Modifier.fillMaxWidth().height(54.dp),
