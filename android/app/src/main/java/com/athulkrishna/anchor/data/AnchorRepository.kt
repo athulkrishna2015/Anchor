@@ -40,10 +40,10 @@ class AnchorRepository(context: Context) {
     @Volatile
     private var focusRunningFlag: Boolean = false
 
-    /** packageName -> expiry timestamp ms */
-    private val activeBypasses = ConcurrentHashMap<String, Long>()
-    /** packageName -> visit start timestamp ms (for Re-Intervention elapsed minutes) */
-    private val visitStartTimes = ConcurrentHashMap<String, Long>()
+    /** packageName -> expiry timestamp ms (persisted across process death) */
+    private val activeBypasses = ConcurrentHashMap<String, Long>(loadActiveBypasses())
+    /** packageName -> visit start timestamp ms (for Re-Intervention elapsed minutes, persisted across process death) */
+    private val visitStartTimes = ConcurrentHashMap<String, Long>(loadVisitStartTimes(activeBypasses.keys))
     /** active focus session flag synced with AccessibilityService */
     @Volatile
     var isFocusSessionRunning: Boolean = false
@@ -127,33 +127,78 @@ class AnchorRepository(context: Context) {
         return json.encodeToString(_logs.value)
     }
 
+    private fun loadLongMap(key: String): Map<String, Long> {
+        val raw = prefs.getString(key, null) ?: return emptyMap()
+        return runCatching { json.decodeFromString<Map<String, Long>>(raw) }.getOrDefault(emptyMap())
+    }
+
+    private fun loadActiveBypasses(nowMs: Long = System.currentTimeMillis()): Map<String, Long> {
+        val loaded = loadLongMap(KEY_BYPASSES)
+        val active = loaded.filterValues { it > nowMs }
+        if (active.size != loaded.size) {
+            prefs.edit().putString(KEY_BYPASSES, json.encodeToString(active)).apply()
+        }
+        return active
+    }
+
+    private fun loadVisitStartTimes(activePackages: Set<String>): Map<String, Long> {
+        val loaded = loadLongMap(KEY_VISIT_STARTS)
+        val active = loaded.filterKeys { it in activePackages }
+        if (active.size != loaded.size) {
+            prefs.edit().putString(KEY_VISIT_STARTS, json.encodeToString(active)).apply()
+        }
+        return active
+    }
+
+    @Synchronized
+    private fun persistBypassState() {
+        prefs.edit()
+            .putString(KEY_BYPASSES, json.encodeToString(activeBypasses.toMap()))
+            .putString(KEY_VISIT_STARTS, json.encodeToString(visitStartTimes.toMap()))
+            .apply()
+    }
+
+    @Synchronized
     fun grantBypass(packageName: String, durationMinutes: Int) {
         val now = System.currentTimeMillis()
         val expiry = now + durationMinutes.coerceIn(1, 1440) * 60_000L
         activeBypasses[packageName] = expiry
         visitStartTimes.putIfAbsent(packageName, now)
+        persistBypassState()
         addLog("bypass", "granted", "$packageName for ${durationMinutes}m")
     }
 
     fun isBypassActive(packageName: String, nowMs: Long = System.currentTimeMillis()): Boolean {
         val expiry = activeBypasses[packageName] ?: return false
         if (expiry > nowMs) return true
-        activeBypasses.remove(packageName)
+        clearExpiredBypass(packageName, expiry)
         return false
     }
 
     fun remainingBypassMinutes(packageName: String, nowMs: Long = System.currentTimeMillis()): Int? {
         val expiry = activeBypasses[packageName] ?: return null
         if (expiry <= nowMs) {
-            activeBypasses.remove(packageName)
+            clearExpiredBypass(packageName, expiry)
             return null
         }
         return ((expiry - nowMs + 59_999L) / 60_000L).toInt().coerceAtLeast(1)
     }
 
+    @Synchronized
+    private fun clearExpiredBypass(packageName: String, expectedExpiry: Long) {
+        if (activeBypasses.remove(packageName, expectedExpiry)) {
+            visitStartTimes.remove(packageName)
+            persistBypassState()
+        }
+    }
+
+    @Synchronized
     fun clearBypass(packageName: String) {
-        activeBypasses.remove(packageName)
-        visitStartTimes.remove(packageName)
+        val removedBypass = activeBypasses.remove(packageName) != null
+        val removedVisit = visitStartTimes.remove(packageName) != null
+        if (removedBypass || removedVisit) {
+            persistBypassState()
+        }
     }
 
     fun getVisitStartedAt(packageName: String): Long? = visitStartTimes[packageName]
@@ -189,5 +234,7 @@ class AnchorRepository(context: Context) {
         private const val KEY_ATTEMPTS = "anchor_attempts_v1"
         private const val KEY_SESSIONS = "anchor_focus_sessions_v1"
         private const val KEY_LOGS = "anchor_logs_v1"
+        private const val KEY_BYPASSES = "anchor_active_bypasses_v1"
+        private const val KEY_VISIT_STARTS = "anchor_visit_starts_v1"
     }
 }
