@@ -5,6 +5,7 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.roborazzi)
 }
 
 android {
@@ -68,6 +69,32 @@ android {
         compose = true
         buildConfig = true
     }
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+        }
+    }
+}
+
+// Reference images are committed under src/test/screenshots and reused in the
+// docs (android/README.md). Record in CI with recordRoborazziDebug; a plain
+// testDebugUnitTest captures and compares nothing.
+roborazzi {
+    outputDir.set(file("src/test/screenshots"))
+}
+
+// Robolectric's Android runtime jar, resolved through Gradle (cached, with
+// retries) instead of Robolectric downloading it at test time.
+val robolectricRuntime: Configuration by configurations.creating
+val robolectricDeps = layout.buildDirectory.dir("robolectric-deps")
+val prepareRobolectricRuntime by tasks.registering(Sync::class) {
+    from(robolectricRuntime)
+    into(robolectricDeps)
+}
+tasks.withType<Test>().configureEach {
+    dependsOn(prepareRobolectricRuntime)
+    systemProperty("robolectric.dependency.dir", robolectricDeps.get().asFile.absolutePath)
+    maxHeapSize = "2g"
 }
 
 dependencies {
@@ -86,4 +113,12 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
 
     testImplementation(libs.junit)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(libs.roborazzi.junit.rule)
+
+    robolectricRuntime(libs.robolectric.android.all)
 }

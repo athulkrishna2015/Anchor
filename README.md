@@ -52,6 +52,16 @@ A top navigation SPA dashboard (`dashboard.html`) managing everything:
 </table>
 
 
+## Anchor Android
+
+The same mindful-blocking idea as a native Android app in [`android/`](android/README.md): app/website blocking, breathing/math/hold interventions, Reels & Shorts blocking, focus timer, strict schedules, escalating delay, shared daily pool, daily open cap, notification silencing, and NFC/QR unlock — Material 3 Expressive, no paywalls. Signed APK/AAB releases are published from CI on `android-v*` tags.
+
+<table>
+<tr><td><img src="android/app/src/test/screenshots/com.athulkrishna.anchor.screenshot.ScreensScreenshotTest.overview.png" alt="Overview — protection status, setup checklist, time reclaimed" style="width:100%" /><br /><em>Overview — protection status, setup checklist, time reclaimed</em></td><td><img src="android/app/src/test/screenshots/com.athulkrishna.anchor.screenshot.ScreensScreenshotTest.focus.png" alt="Focus — Pomodoro / countdown / stopwatch timer" style="width:100%" /><br /><em>Focus — Pomodoro / countdown / stopwatch timer</em></td><td><img src="android/app/src/test/screenshots/com.athulkrishna.anchor.screenshot.ScreensScreenshotTest.block.png" alt="Block — apps, reels & websites" style="width:100%" /><br /><em>Block — apps, reels & websites</em></td><td><img src="android/app/src/test/screenshots/com.athulkrishna.anchor.screenshot.ScreensScreenshotTest.pause.png" alt="Pause — mindful intervention types" style="width:100%" /><br /><em>Pause — mindful intervention types</em></td><td><img src="android/app/src/test/screenshots/com.athulkrishna.anchor.screenshot.ScreensScreenshotTest.rules.png" alt="Rules — schedules, strict lock & settings" style="width:100%" /><br /><em>Rules — schedules, strict lock & settings</em></td></tr>
+</table>
+
+Screenshots are recorded automatically in CI with Roborazzi from a fresh install (demo data only) and regenerate when the Android UI changes.
+
 ## Development
 
 For architecture overview, local testing setup, and compilation instructions, see [DEVELOPMENT.md](DEVELOPMENT.md).

@@ -28,6 +28,14 @@ Full feature-parity Android app for mindful app blocking, short-form feed blocki
 - **Material 3 Expressive UI**:
   - Built with Jetpack Compose Material 3 (`1.4.0-alpha15` Expressive APIs: `MaterialExpressiveTheme`, `MotionScheme.expressive()`, `expressiveLightColorScheme()`, `LinearWavyProgressIndicator`, `CircularWavyProgressIndicator`, `ShortNavigationBar`).
 
+## Screenshots
+
+Recorded automatically in CI with [Roborazzi](https://github.com/takahirom/roborazzi) (`.github/workflows/screenshots.yml`) from a fresh install with demo data only — default settings, no attempts or logs. They regenerate whenever the Android UI changes.
+
+<table>
+<tr><td><img src="app/src/test/screenshots/com.athulkrishna.anchor.screenshot.ScreensScreenshotTest.overview.png" alt="Overview — protection status, setup checklist, time reclaimed" style="width:100%" /><br /><em>Overview — protection status, setup checklist, time reclaimed</em></td><td><img src="app/src/test/screenshots/com.athulkrishna.anchor.screenshot.ScreensScreenshotTest.focus.png" alt="Focus — Pomodoro / countdown / stopwatch timer" style="width:100%" /><br /><em>Focus — Pomodoro / countdown / stopwatch timer</em></td><td><img src="app/src/test/screenshots/com.athulkrishna.anchor.screenshot.ScreensScreenshotTest.block.png" alt="Block — apps, reels & websites" style="width:100%" /><br /><em>Block — apps, reels & websites</em></td><td><img src="app/src/test/screenshots/com.athulkrishna.anchor.screenshot.ScreensScreenshotTest.pause.png" alt="Pause — mindful intervention types" style="width:100%" /><br /><em>Pause — mindful intervention types</em></td><td><img src="app/src/test/screenshots/com.athulkrishna.anchor.screenshot.ScreensScreenshotTest.rules.png" alt="Rules — schedules, strict lock & settings" style="width:100%" /><br /><em>Rules — schedules, strict lock & settings</em></td></tr>
+</table>
+
 ## Required Android Permissions
 
 1. **Accessibility Service** (`AnchorAccessibilityService`): Detects foreground app switches, in-app Reels/Shorts/Spotlight surfaces, and browser URLs.
@@ -40,6 +48,8 @@ Full feature-parity Android app for mindful app blocking, short-form feed blocki
 ```bash
 ./gradlew testDebugUnitTest assembleDebug
 ```
+
+Documentation screenshots are recorded with Roborazzi in CI (see Screenshots above); locally: `./gradlew recordRoborazziDebug` to record, `./gradlew verifyRoborazziDebug` to compare against the committed references in `app/src/test/screenshots/`.
 
 ## GitHub Actions CI & Consistent Signing Key
 

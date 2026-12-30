@@ -1,0 +1,71 @@
+name: Screenshots (Roborazzi)
+
+# Records the Android documentation screenshots with Roborazzi and commits
+# them under android/app/src/test/screenshots, where android/README.md
+# embeds them. Demo data only: the tests render a fresh install (default
+# settings, no attempts/logs), so nothing personal can leak into the docs.
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'android/app/src/main/**'
+      - 'android/app/src/test/java/com/athulkrishna/anchor/screenshot/**'
+      - 'android/app/build.gradle.kts'
+      - 'android/gradle/libs.versions.toml'
+      - '.github/workflows/screenshots.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: screenshots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+          cache-dependency-path: |
+            android/**/*.gradle*
+            android/**/gradle-wrapper.properties
+            android/gradle/libs.versions.toml
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Record Roborazzi screenshots
+        run: ./gradlew recordRoborazziDebug --stacktrace
+
+      - name: Upload screenshots artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: anchor-android-screenshots
+          path: android/app/src/test/screenshots/*.png
+
+      - name: Commit screenshots if changed
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        working-directory: .
+        run: |
+          if [ -z "$(git status --porcelain android/app/src/test/screenshots)" ]; then
+            echo "Screenshots unchanged; nothing to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add android/app/src/test/screenshots
+          git commit -m "docs: update Android screenshots (Roborazzi) [skip ci]"
+          git push
