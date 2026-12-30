@@ -25,28 +25,6 @@ class AnchorAccessibilityService : AccessibilityService() {
     private var reelsSwipeCount: Int = 0
     private var lastUrlChecked: String = ""
 
-    override fun onServiceConnected() {
-        super.onServiceConnected()
-        // The declared XML is also loaded by Android, but explicitly applying
-        // the same capabilities protects enforcement on OEM builds that bind
-        // the service with default/empty ServiceInfo values. Without these,
-        // TYPE_WINDOW_STATE_CHANGED may never be delivered and
-        // rootInActiveWindow remains unavailable.
-        serviceInfo = android.accessibilityservice.AccessibilityServiceInfo().apply {
-            eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
-                AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or
-                AccessibilityEvent.TYPE_VIEW_SCROLLED
-            feedbackType = android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_GENERIC
-            flags = android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
-                android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS or
-                android.accessibilityservice.AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS
-            notificationTimeout = 120
-            // Fully qualified names are used for the capability constants below
-            // so this defensive initialization stays self-contained.
-            capabilities = android.accessibilityservice.AccessibilityServiceInfo.CAPABILITY_CAN_RETRIEVE_WINDOW_CONTENT
-        }
-    }
-
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val evt = event ?: return
         val pkg = evt.packageName?.toString() ?: return
