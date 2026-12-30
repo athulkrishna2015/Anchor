@@ -2,6 +2,11 @@
 
 All notable changes to the Anchor extension will be documented in this file.
 
+## [1.1.0] - 2026-12-30
+
+### Fixed
+- **Android bypass recovery**: approved app-open bypasses and visit start times now persist across process death, expired bypasses are pruned, and a stale expiry check cannot remove a newly granted bypass.
+
 ## [4.1.0] - 2026-12-30
 
 ### Added

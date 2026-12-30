@@ -57,8 +57,6 @@ jobs:
         run: |
           if [[ "${GITHUB_REF}" == refs/tags/android-v* ]]; then
             VER_NAME="${GITHUB_REF#refs/tags/android-v}"
-          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            VER_NAME="${GITHUB_REF#refs/tags/v}"
           elif [ -n "${{ inputs.version_name }}" ]; then
             VER_NAME="${{ inputs.version_name }}"
           else
