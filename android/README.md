@@ -2,6 +2,18 @@
 
 Full feature-parity Android app for mindful app blocking, short-form feed blocking, focus timers, and scheduled strict locks — combining **Anchor** (browser extension), **one sec**, and **Regain** with **Material 3 Expressive** UI and **zero paywalls, subscriptions, ads, or app limits**.
 
+## Download
+
+<a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.athulkrishna.anchor%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fathulkrishna2015%2FAnchor%22%2C%22author%22%3A%22athulkrishna2015%22%2C%22name%22%3A%22Anchor%20Android%22%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Afalse%2C%5C%22fallbackToOlderReleases%5C%22%3Atrue%2C%5C%22filterReleaseTitlesByRegEx%5C%22%3A%5C%22Anchor%20Android%5C%22%2C%5C%22sortMethodChoice%5C%22%3A%5C%22date%5C%22%2C%5C%22versionExtractionRegEx%5C%22%3A%5C%22%5C%5C%5C%5Cd%2B%5C%5C%5C%5C.%5C%5C%5C%5Cd%2B%5C%5C%5C%5C.%5C%5C%5C%5Cd%2B%5C%22%2C%5C%22matchGroupToUse%5C%22%3A%5C%22%5C%22%2C%5C%22autoApkFilterByArch%5C%22%3Atrue%7D%22%7D"><img src="assets/badge_obtainium.png" alt="Get Anchor Android on Obtainium" height="48"></a>
+
+Tap the badge on your phone to add Anchor Android to [Obtainium](https://github.com/ImranR98/Obtainium): it tracks this
+repository's Android releases (the link is preconfigured to ignore
+browser-extension releases), notifies you of new versions, and installs
+updates, picking the APK for your phone's CPU. Or download the signed APK
+manually from the
+[android-v1.1.1 release](https://github.com/athulkrishna2015/Anchor/releases/tag/android-v1.1.1)
+(`arm64-v8a` for most phones, or `universal` for any CPU).
+
 ## Features
 
 - **Unlimited App & Website Blocking (100% Free)**: Block any installed app, browser domain, or adult/NSFW domain with no 1-app cap.
