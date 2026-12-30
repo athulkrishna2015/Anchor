@@ -4,6 +4,11 @@ on:
   push:
     tags: ['v*']
     branches: [master]
+    # Docs-only pushes don't need a build. Path filters are not evaluated
+    # for tag pushes, so releases always build.
+    paths-ignore:
+      - '**/*.md'
+      - 'android/assets/**'
   workflow_dispatch:
     inputs:
       sign:

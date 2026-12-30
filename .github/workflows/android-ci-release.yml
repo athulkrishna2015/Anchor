@@ -5,12 +5,18 @@ on:
     branches: [main, master]
     paths:
       - 'android/**'
+      # Docs-only changes don't need a build.
+      - '!android/**/*.md'
+      - '!android/assets/**'
       - '.github/workflows/android-ci-release.yml'
     tags: ['v*', 'android-v*']
   pull_request:
     branches: [main, master]
     paths:
       - 'android/**'
+      # Docs-only changes don't need a build.
+      - '!android/**/*.md'
+      - '!android/assets/**'
       - '.github/workflows/android-ci-release.yml'
   workflow_dispatch:
     inputs:
