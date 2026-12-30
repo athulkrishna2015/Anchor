@@ -10,3 +10,13 @@
 -keepclassmembers class com.athulkrishna.anchor.domain.** {
     *** Companion;
 }
+
+# Release DEX size optimizations
+-repackageclasses ''
+-allowaccessmodification
+-assumenosideeffects class android.util.Log {
+    public static boolean isLoggable(java.lang.String, int);
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
+}

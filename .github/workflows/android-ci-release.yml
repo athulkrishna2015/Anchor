@@ -88,7 +88,7 @@ jobs:
           echo "keystore_path=${{ runner.temp }}/release.keystore" >> "$GITHUB_OUTPUT"
           echo "has_keystore=true" >> "$GITHUB_OUTPUT"
 
-      - name: Build Signed Release APK & AAB (consistent signing key)
+      - name: Build Signed Release APKs (per-ABI + universal) & AAB (consistent signing key)
         if: steps.keystore.outputs.has_keystore == 'true'
         env:
           KEYSTORE_FILE: ${{ steps.keystore.outputs.keystore_path }}
@@ -98,15 +98,22 @@ jobs:
           ANDROID_VERSION_NAME: ${{ steps.ver.outputs.version_name }}
           ANDROID_VERSION_CODE: ${{ steps.ver.outputs.version_code }}
         run: |
-          ./gradlew assembleRelease bundleRelease --stacktrace
-          cp app/build/outputs/apk/release/app-release.apk "anchor-android-v${ANDROID_VERSION_NAME}-signed.apk"
+          ./gradlew assembleRelease --stacktrace
+          ./gradlew bundleRelease --stacktrace
+          for apk in app/build/outputs/apk/release/app-*-release.apk; do
+            abi=$(basename "$apk" | sed -E 's/^app-(.+)-release\.apk$/\1/')
+            cp "$apk" "anchor-android-v${ANDROID_VERSION_NAME}-${abi}-signed.apk"
+          done
           cp app/build/outputs/bundle/release/app-release.aab "anchor-android-v${ANDROID_VERSION_NAME}-signed.aab"
 
       - name: Verify APK signature consistency
         if: steps.keystore.outputs.has_keystore == 'true'
         run: |
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n1)
-          "$APKSIGNER" verify --print-certs "anchor-android-v${{ steps.ver.outputs.version_name }}-signed.apk"
+          for apk in anchor-android-v${{ steps.ver.outputs.version_name }}-*-signed.apk; do
+            echo "Verifying $apk"
+            "$APKSIGNER" verify --print-certs "$apk"
+          done
 
       - name: Clean up decoded keystore
         if: always() && steps.keystore.outputs.keystore_path != ''
