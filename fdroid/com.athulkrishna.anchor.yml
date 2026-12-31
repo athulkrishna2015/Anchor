@@ -1,5 +1,5 @@
-# Draft fdroiddata metadata for Anchor Android — not yet submitted.
-# Submit as metadata/com.athulkrishna.anchor.yml in a fdroiddata MR.
+# Draft fdroiddata metadata for Anchor Android — submitted as
+# https://gitlab.com/fdroid/fdroiddata/-/merge_requests/65280
 # Listing text/screenshots: android/fastlane/metadata/android/en-US/
 Categories:
   - System
@@ -19,15 +19,10 @@ Builds:
     subdir: android
     gradle:
       - yes
+    output: app/build/outputs/apk/release/app-universal-release-unsigned.apk
     gradleprops:
       - anchorVersionName=1.1.2
       - anchorVersionCode=10102
-    output: app/build/outputs/apk/release/app-universal-release.apk
-
-AutoUpdateMode: Version
-UpdateCheckMode: Tags ^android-v[0-9.]+$
-CurrentVersion: 1.1.2
-CurrentVersionCode: 10102
 
 MaintainerNotes: |-
   The Android app lives in the android/ subdir of a repo that also holds a
@@ -39,3 +34,9 @@ MaintainerNotes: |-
   permission and no trackers. It uses AccessibilityService, Usage Access
   and Display Over Other Apps solely to block user-chosen distracting
   apps/feeds on-device.
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags ^android-v[0-9.]+$
+UpdateCheckData: 'android/app/build.gradle.kts|\?: (\d+)|.|\?: "([\d.]+)"'
+CurrentVersion: 1.1.2
+CurrentVersionCode: 10102
