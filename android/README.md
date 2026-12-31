@@ -11,7 +11,7 @@ repository's Android releases (the link is preconfigured to ignore
 browser-extension releases), notifies you of new versions, and installs
 updates, picking the APK for your phone's CPU. Or download the signed APK
 manually from the
-[android-v1.1.1 release](https://github.com/athulkrishna2015/Anchor/releases/tag/android-v1.1.1)
+[android-v1.1.2 release](https://github.com/athulkrishna2015/Anchor/releases/tag/android-v1.1.2)
 (`arm64-v8a` for most phones, or `universal` for any CPU).
 
 ## Features

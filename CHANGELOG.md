@@ -2,6 +2,12 @@
 
 All notable changes to the Anchor extension will be documented in this file.
 
+## [1.1.2] - 2027-01-01
+
+### Changed
+- **Android licensing**: the Android app is now licensed under GPL-3.0-or-later, with F-Droid listing metadata added in preparation for official F-Droid publication. No behavior changes.
+- **Android versioning**: versionCode is now deterministic (major*10000 + minor*100 + patch), so source builds match release builds.
+
 ## [1.1.1] - 2026-12-30
 
 ### Changed
