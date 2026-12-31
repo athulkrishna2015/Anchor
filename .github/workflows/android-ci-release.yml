@@ -9,6 +9,7 @@ on:
       - '!android/**/*.md'
       - '!android/assets/**'
       - '!android/LICENSE'
+      - '!android/fastlane/**'
       - '.github/workflows/android-ci-release.yml'
     tags: ['v*', 'android-v*']
   pull_request:
@@ -19,6 +20,7 @@ on:
       - '!android/**/*.md'
       - '!android/assets/**'
       - '!android/LICENSE'
+      - '!android/fastlane/**'
       - '.github/workflows/android-ci-release.yml'
   workflow_dispatch:
     inputs:
@@ -70,8 +72,14 @@ jobs:
           else
             VER_NAME="1.0.${GITHUB_RUN_NUMBER}"
           fi
-          # Monotonically increasing versionCode so signed updates always install cleanly over older releases
-          VER_CODE=$((10000 + GITHUB_RUN_NUMBER))
+          # Deterministic versionCode: major*10000 + minor*100 + patch
+          # (1.1.1 -> 10101, above the old 10000+run-number codes).
+          # Non-semver dev builds fall back to the run number.
+          if [[ "$VER_NAME" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            VER_CODE=$((10#${BASH_REMATCH[1]} * 10000 + 10#${BASH_REMATCH[2]} * 100 + 10#${BASH_REMATCH[3]}))
+          else
+            VER_CODE=$((10000 + GITHUB_RUN_NUMBER))
+          fi
           echo "version_name=${VER_NAME}" >> "$GITHUB_OUTPUT"
           echo "version_code=${VER_CODE}" >> "$GITHUB_OUTPUT"
 

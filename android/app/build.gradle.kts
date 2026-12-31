@@ -19,8 +19,15 @@ android {
         applicationId = "com.athulkrishna.anchor"
         minSdk = 26
         targetSdk = 35
-        versionCode = (System.getenv("ANDROID_VERSION_CODE")?.toIntOrNull() ?: 1)
-        versionName = System.getenv("ANDROID_VERSION_NAME") ?: "1.0.0"
+        // versionCode scheme: major*10000 + minor*100 + patch (1.1.1 -> 10101).
+        // CI overrides via env, F-Droid via -PanchorVersionCode/Name; the
+        // literals are the current release so a plain source build is sane.
+        versionCode = System.getenv("ANDROID_VERSION_CODE")?.toIntOrNull()
+            ?: providers.gradleProperty("anchorVersionCode").orNull?.toIntOrNull()
+            ?: 10101
+        versionName = System.getenv("ANDROID_VERSION_NAME")
+            ?: providers.gradleProperty("anchorVersionName").orNull
+            ?: "1.1.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Locale filtering (AGP 8.7 spelling; localeFilters is newer AGP)

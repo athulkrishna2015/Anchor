@@ -1,0 +1,1 @@
+First F-Droid release. Mindful app and feed blocking with breathing/math interventions, focus timer, strict schedules and notification digest.

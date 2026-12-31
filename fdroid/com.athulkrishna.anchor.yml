@@ -1,0 +1,41 @@
+# Draft fdroiddata metadata for Anchor Android — not yet submitted.
+# Submit as metadata/com.athulkrishna.anchor.yml in a fdroiddata MR.
+# Listing text/screenshots: android/fastlane/metadata/android/en-US/
+Categories:
+  - System
+License: GPL-3.0-or-later
+AuthorName: Athul Krishna
+SourceCode: https://github.com/athulkrishna2015/Anchor
+IssueTracker: https://github.com/athulkrishna2015/Anchor/issues
+Changelog: https://github.com/athulkrishna2015/Anchor/blob/master/CHANGELOG.md
+
+RepoType: git
+Repo: https://github.com/athulkrishna2015/Anchor.git
+
+Builds:
+  - versionName: 1.1.1
+    versionCode: 10101
+    commit: android-v1.1.1
+    subdir: android
+    gradle:
+      - yes
+    gradleprops:
+      - anchorVersionName=1.1.1
+      - anchorVersionCode=10101
+    output: app/build/outputs/apk/release/app-universal-release.apk
+
+AutoUpdateMode: Version
+UpdateCheckMode: Tags ^android-v[0-9.]+$
+CurrentVersion: 1.1.1
+CurrentVersionCode: 10101
+
+MaintainerNotes: |-
+  The Android app lives in the android/ subdir of a repo that also holds a
+  browser extension; android/LICENSE (GPL-3.0-or-later) covers the Android
+  app. versionCode scheme is major*10000+minor*100+patch, passed to the
+  build via gradle properties so the APK matches this metadata. Release
+  builds produce per-ABI splits plus a universal APK; the universal APK
+  (no native libraries) is the one to publish. The app has no INTERNET
+  permission and no trackers. It uses AccessibilityService, Usage Access
+  and Display Over Other Apps solely to block user-chosen distracting
+  apps/feeds on-device.

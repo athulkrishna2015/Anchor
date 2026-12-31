@@ -1,0 +1,21 @@
+Anchor helps you break mindless scrolling. When you open a distracting app
+or a short-form feed (Reels, Shorts, Spotlight), Anchor pauses you first:
+breathe, solve a small challenge, or simply wait out an escalating delay
+before you dive in. The longer and more often you scroll, the deeper the
+delay — like sinking into the sea, until you hit rock bottom and the feed
+locks for the day.
+
+Features:
+* Block apps and websites, unlimited, with no paywall
+* Interventions: breathing, math puzzles, hold-to-unlock, type-a-phrase
+* Reels / Shorts / Spotlight feed blocking inside other apps
+* Focus timer with Pomodoro, countdown and stopwatch modes
+* Strict schedules with optional tamper protection
+* Daily open cap and a shared daily distraction pool
+* Notification silencing with a digest
+* Local-first usage insights — no account, no ads, no tracking
+
+Anchor needs Accessibility, Usage Access and Display Over Other Apps
+permissions to detect and interrupt distracting apps. All processing
+happens on your device; Anchor has no internet permission and collects
+no data.
