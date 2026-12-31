@@ -55,6 +55,14 @@ Recorded automatically in CI with [Roborazzi](https://github.com/takahirom/robor
 3. **Display Over Other Apps** (`SYSTEM_ALERT_WINDOW`): Launches the full-screen intervention shield reliably from background.
 4. **Notifications** (`POST_NOTIFICATIONS`, Android 13+): Powers the ongoing "Don't Get Lost" session countdown timer.
 
+## License
+
+The Anchor Android app is free software licensed under the
+[GNU General Public License v3.0 or later](LICENSE) (GPL-3.0-or-later).
+This license covers the Android app in this `android/` directory only; the
+browser extension in the repository root remains under its original
+authors' rights.
+
 ## Building Locally
 
 ```bash

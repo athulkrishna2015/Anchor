@@ -9,6 +9,7 @@ on:
     paths-ignore:
       - '**/*.md'
       - 'android/assets/**'
+      - 'android/LICENSE'
   workflow_dispatch:
     inputs:
       sign:

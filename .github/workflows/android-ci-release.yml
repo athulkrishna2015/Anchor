@@ -8,6 +8,7 @@ on:
       # Docs-only changes don't need a build.
       - '!android/**/*.md'
       - '!android/assets/**'
+      - '!android/LICENSE'
       - '.github/workflows/android-ci-release.yml'
     tags: ['v*', 'android-v*']
   pull_request:
@@ -17,6 +18,7 @@ on:
       # Docs-only changes don't need a build.
       - '!android/**/*.md'
       - '!android/assets/**'
+      - '!android/LICENSE'
       - '.github/workflows/android-ci-release.yml'
   workflow_dispatch:
     inputs:
