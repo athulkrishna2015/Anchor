@@ -158,11 +158,11 @@ jobs:
             $0 ~ "^## \\[" ver "\\]" { in_section = 1; next }
             in_section && /^## \[/ { exit }
             in_section { print }
-          ' CHANGELOG.md > release-notes.md
-          if [ ! -s release-notes.md ]; then
-            echo "Anchor Android $VERSION" > release-notes.md
+          ' ../CHANGELOG.md > ../release-notes.md
+          if [ ! -s ../release-notes.md ]; then
+            echo "Anchor Android $VERSION" > ../release-notes.md
           fi
-          cat release-notes.md
+          cat ../release-notes.md
 
       - name: Publish Signed Release on GitHub Tag
         # android-v* tags only: v* tags belong to the extension release (release.yml),
