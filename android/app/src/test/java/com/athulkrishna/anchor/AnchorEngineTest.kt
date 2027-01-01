@@ -119,6 +119,60 @@ class AnchorEngineTest {
     }
 
     @Test
+    fun detectShortFormFeed_detectsModernYoutubeShortsIdsSelectedTabAndStudyMode() {
+        val settings = AnchorSettings(reelsBlockingEnabled = true)
+        assertEquals(
+            "YouTube Shorts",
+            AnchorEngine.detectShortFormFeed(
+                "com.google.android.youtube",
+                listOf("com.google.android.youtube:id/reel_player_page_container"),
+                emptyList(),
+                settings
+            )
+        )
+        assertEquals(
+            "YouTube Shorts",
+            AnchorEngine.detectShortFormFeed(
+                "com.google.android.youtube",
+                listOf("com.google.android.youtube:id/reel_dyn_remix"),
+                emptyList(),
+                settings
+            )
+        )
+        assertEquals(
+            "YouTube Shorts",
+            AnchorEngine.detectShortFormFeed(
+                "com.google.android.youtube",
+                emptyList(),
+                listOf("Shorts"),
+                settings,
+                selectedShortsTab = true
+            )
+        )
+        // YouTube Study Mode should still block Shorts even when general reelsBlockingEnabled is off
+        val studyOnly = AnchorSettings(reelsBlockingEnabled = false, blockYoutubeShorts = false, youtubeStudyModeEnabled = true)
+        assertEquals(
+            "YouTube Shorts",
+            AnchorEngine.detectShortFormFeed(
+                "com.google.android.youtube",
+                listOf("com.google.android.youtube:id/reel_recycler"),
+                emptyList(),
+                studyOnly
+            )
+        )
+        // Normal YouTube Home screen with an unselected Shorts shelf should not false-positive
+        assertNull(
+            AnchorEngine.detectShortFormFeed(
+                "com.google.android.youtube",
+                listOf("com.google.android.youtube:id/results"),
+                listOf("Shorts"),
+                settings,
+                selectedShortsTab = false
+            )
+        )
+    }
+
+    @Test
     fun youtubeStudyMode_allowsMatchingKeywordsOnly() {
         val settings = AnchorSettings(
             youtubeStudyModeEnabled = true,

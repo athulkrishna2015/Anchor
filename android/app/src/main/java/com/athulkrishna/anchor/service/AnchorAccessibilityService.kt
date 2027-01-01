@@ -201,13 +201,42 @@ class AnchorAccessibilityService : AccessibilityService() {
 
         // 3. In-App Short-Form Content Blocker (Instagram Reels, YouTube Shorts, Snapchat Spotlight, Facebook Reels)
         val root = rootInActiveWindow ?: return
-        if (settings.reelsBlockingEnabled || settings.youtubeStudyModeEnabled) {
+        if ((settings.reelsBlockingEnabled || settings.youtubeStudyModeEnabled) &&
+            pkg in AnchorEngine.SHORT_FORM_PACKAGES
+        ) {
             val viewIds = mutableListOf<String>()
             val descs = mutableListOf<String>()
             val texts = mutableListOf<String>()
-            collectNodeMetadata(root, viewIds, descs, texts, depth = 0)
 
-            val shortFeed = AnchorEngine.detectShortFormFeed(pkg, viewIds, descs, settings)
+            // Direct ID lookups bypass tree depth limits (YouTube's Shorts hierarchy is often 14-20+ levels deep).
+            evt.source?.viewIdResourceName?.let { viewIds.add(it) }
+            var directFound = false
+            for (shortId in AnchorEngine.directShortFormViewIdsForPackage(pkg)) {
+                val fullId = "$pkg:id/$shortId"
+                val matches = runCatching { root.findAccessibilityNodeInfosByViewId(fullId) }.getOrNull()
+                if (!matches.isNullOrEmpty()) {
+                    viewIds.add(fullId)
+                    directFound = true
+                    break
+                }
+            }
+
+            var selectedShortsTab = false
+            // Walk unless a direct ID matched; evt.source alone must not mask the
+            // selected-Shorts-tab fallback when every direct ID missed.
+            if (!directFound || settings.youtubeStudyModeEnabled) {
+                val state = NodeScanState()
+                collectNodeMetadata(root, viewIds, descs, texts, depth = 0, state = state)
+                selectedShortsTab = state.selectedShortsTab
+            }
+
+            val shortFeed = AnchorEngine.detectShortFormFeed(
+                packageName = pkg,
+                viewIds = viewIds,
+                contentDescriptions = descs,
+                settings = settings,
+                selectedShortsTab = selectedShortsTab
+            )
             if (shortFeed != null && now - lastReelsBackMs > 900L) {
                 if (settings.reelsHardBlock) {
                     lastReelsBackMs = now
@@ -220,6 +249,7 @@ class AnchorAccessibilityService : AccessibilityService() {
                     if (reelsSwipeCount > settings.reelsWatchLimit) {
                         lastReelsBackMs = now
                         repo.recordAttempt(pkg, shortFeed, "saved")
+                        repo.addLog("reels", "blocked", "$shortFeed (swipe limit)")
                         performGlobalAction(GLOBAL_ACTION_BACK)
                         return
                     }
@@ -317,19 +347,33 @@ class AnchorAccessibilityService : AccessibilityService() {
         return null
     }
 
+    private class NodeScanState(
+        var visited: Int = 0,
+        var selectedShortsTab: Boolean = false
+    )
+
     private fun collectNodeMetadata(
         node: AccessibilityNodeInfo?,
         viewIds: MutableList<String>,
         descs: MutableList<String>,
         texts: MutableList<String>,
-        depth: Int
+        depth: Int,
+        state: NodeScanState = NodeScanState()
     ) {
-        if (node == null || depth > 8 || viewIds.size > 80) return
+        if (node == null || depth > 20 || state.visited >= 250) return
+        state.visited++
         node.viewIdResourceName?.let { viewIds.add(it) }
-        node.contentDescription?.toString()?.let { if (it.isNotBlank()) descs.add(it) }
-        node.text?.toString()?.let { if (it.isNotBlank()) texts.add(it) }
+        val desc = node.contentDescription?.toString()?.takeIf { it.isNotBlank() }
+        val text = node.text?.toString()?.takeIf { it.isNotBlank() }
+        if (desc != null) descs.add(desc)
+        if (text != null) texts.add(text)
+        if (node.isSelected &&
+            (desc.equals("Shorts", ignoreCase = true) || text.equals("Shorts", ignoreCase = true))
+        ) {
+            state.selectedShortsTab = true
+        }
         for (i in 0 until node.childCount) {
-            collectNodeMetadata(node.getChild(i), viewIds, descs, texts, depth + 1)
+            collectNodeMetadata(node.getChild(i), viewIds, descs, texts, depth + 1, state)
         }
     }
 

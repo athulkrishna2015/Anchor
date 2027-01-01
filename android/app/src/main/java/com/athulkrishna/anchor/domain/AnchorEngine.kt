@@ -334,6 +334,63 @@ object AnchorEngine {
         }
     }
 
+    val SHORT_FORM_PACKAGES = setOf(
+        "com.instagram.android",
+        "com.google.android.youtube",
+        "app.revanced.android.youtube",
+        "com.snapchat.android",
+        "com.facebook.katana",
+        "com.facebook.lite",
+        "com.zhiliaoapp.musically",
+        "com.ss.android.ugc.trill"
+    )
+
+    val YOUTUBE_SHORTS_VIEW_IDS = listOf(
+        "reel_recycler",
+        "reel_watch_fragment_root",
+        "reel_watch_player",
+        "reel_player_page_container",
+        "reel_player_overlay",
+        "reel_main_container",
+        "reel_dyn_remix",
+        "reel_dyn_comment",
+        "reel_dyn_share",
+        "reel_dyn_like",
+        "reel_dyn_dislike",
+        "reel_progress_bar",
+        "reel_time_bar",
+        "reel_pivot_button",
+        "reel_vod_link",
+        "shorts_player_view",
+        "shorts_container",
+        "shorts_recycler_view",
+        "shorts_pivot_button"
+    )
+
+    val INSTAGRAM_REELS_VIEW_IDS = listOf(
+        "clips_viewer_view_pager",
+        "clips_video_container",
+        "reel_viewer_root"
+    )
+
+    val SNAPCHAT_SPOTLIGHT_VIEW_IDS = listOf(
+        "spotlight_feed",
+        "opera_view"
+    )
+
+    val FACEBOOK_REELS_VIEW_IDS = listOf(
+        "fb_shorts_viewer",
+        "reels_viewer"
+    )
+
+    fun directShortFormViewIdsForPackage(packageName: String): List<String> = when (packageName) {
+        "com.google.android.youtube", "app.revanced.android.youtube" -> YOUTUBE_SHORTS_VIEW_IDS
+        "com.instagram.android" -> INSTAGRAM_REELS_VIEW_IDS
+        "com.snapchat.android" -> SNAPCHAT_SPOTLIGHT_VIEW_IDS
+        "com.facebook.katana", "com.facebook.lite" -> FACEBOOK_REELS_VIEW_IDS
+        else -> emptyList()
+    }
+
     /**
      * Checks whether a short-form feed view (Instagram Reels, YouTube Shorts, Snapchat Spotlight,
      * Facebook Reels, TikTok) is currently active based on package name + accessibility view IDs / text.
@@ -342,9 +399,15 @@ object AnchorEngine {
         packageName: String,
         viewIds: Collection<String>,
         contentDescriptions: Collection<String>,
-        settings: AnchorSettings
+        settings: AnchorSettings,
+        selectedShortsTab: Boolean = false
     ): String? {
-        if (!settings.masterEnabled || !settings.reelsBlockingEnabled) return null
+        if (!settings.masterEnabled) return null
+        val isYoutube = packageName == "com.google.android.youtube" ||
+            packageName == "app.revanced.android.youtube"
+        if (!settings.reelsBlockingEnabled && !(isYoutube && settings.youtubeStudyModeEnabled)) {
+            return null
+        }
         val appRule = settings.appRules.find { it.packageName == packageName }
         if (appRule != null && !appRule.blockReelsAndShorts) return null
 
@@ -360,13 +423,24 @@ object AnchorEngine {
             }
             "com.google.android.youtube", "app.revanced.android.youtube" -> {
                 if (!settings.blockYoutubeShorts && !settings.youtubeStudyModeEnabled) return null
-                val isShorts = viewIds.any {
+                val isShorts = selectedShortsTab || viewIds.any {
                     it.contains("reel_watch", ignoreCase = true) ||
                         it.contains("reel_player", ignoreCase = true) ||
+                        it.contains("reel_recycler", ignoreCase = true) ||
+                        it.contains("reel_main_container", ignoreCase = true) ||
+                        it.contains("reel_dyn_", ignoreCase = true) ||
+                        it.contains("reel_progress_bar", ignoreCase = true) ||
+                        it.contains("reel_time_bar", ignoreCase = true) ||
+                        it.contains("reel_pivot_button", ignoreCase = true) ||
+                        it.contains("reel_vod_link", ignoreCase = true) ||
                         it.contains("shorts_player", ignoreCase = true) ||
-                        it.contains("reel_recycler", ignoreCase = true)
+                        it.contains("shorts_container", ignoreCase = true) ||
+                        it.contains("shorts_recycler", ignoreCase = true) ||
+                        it.contains("shorts_pivot_button", ignoreCase = true)
                 } || contentDescriptions.any {
-                    it.equals("Shorts", ignoreCase = true) && viewIds.any { id -> id.contains("reel", true) }
+                    it.equals("Shorts", ignoreCase = true) && viewIds.any { id ->
+                        id.contains("reel", ignoreCase = true) || id.contains("shorts", ignoreCase = true)
+                    }
                 }
                 if (isShorts) "YouTube Shorts" else null
             }
