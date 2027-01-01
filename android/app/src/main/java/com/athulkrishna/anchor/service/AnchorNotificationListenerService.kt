@@ -4,6 +4,7 @@ import android.app.Notification
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.athulkrishna.anchor.AnchorApplication
+import com.athulkrishna.anchor.data.SystemPackageResolver
 import com.athulkrishna.anchor.domain.AnchorEngine
 import com.athulkrishna.anchor.domain.BatchedNotification
 
@@ -13,8 +14,16 @@ import com.athulkrishna.anchor.domain.BatchedNotification
  */
 class AnchorNotificationListenerService : NotificationListenerService() {
 
+    private var systemExemptPackages: Set<String> = emptySet()
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        systemExemptPackages = SystemPackageResolver.resolveExemptPackages(this)
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         sbn ?: return
+        if (sbn.isOngoing) return
         val pkg = sbn.packageName ?: return
         val app = application as? AnchorApplication ?: return
         val repo = app.repository
@@ -22,22 +31,30 @@ class AnchorNotificationListenerService : NotificationListenerService() {
         if (!settings.masterEnabled || !settings.silenceBlockedNotifications) return
 
         val nowMs = System.currentTimeMillis()
-        val isFocusRunning = repo.isFocusRunning()
+        val isFocusRunning = repo.isFocusRunning(nowMs)
         val strictOrFocus = isFocusRunning || AnchorEngine.isStrictLockActive(settings, nowMs, isFocusRunning)
         if (!strictOrFocus) return
 
-        if (!AnchorEngine.isAppTargeted(pkg, settings, packageName)) return
+        if (systemExemptPackages.isEmpty()) {
+            systemExemptPackages = SystemPackageResolver.resolveExemptPackages(this)
+        }
+        if (!AnchorEngine.isAppTargeted(pkg, settings, packageName, systemExemptPackages)) return
 
         val extras = sbn.notification?.extras
+        val appLabel = runCatching {
+            val info = packageManager.getApplicationInfo(pkg, 0)
+            packageManager.getApplicationLabel(info).toString()
+        }.getOrDefault(pkg)
         val title = extras?.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
-        val text = extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
+        val text = extras?.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
+            ?: extras?.getCharSequence(Notification.EXTRA_TEXT)?.toString().orEmpty()
 
         cancelNotification(sbn.key)
         repo.recordBatchedNotification(
             BatchedNotification(
                 timestampMs = nowMs,
                 packageName = pkg,
-                title = title.ifBlank { pkg },
+                title = if (title.isNotBlank()) "$appLabel — $title" else appLabel,
                 text = text
             )
         )

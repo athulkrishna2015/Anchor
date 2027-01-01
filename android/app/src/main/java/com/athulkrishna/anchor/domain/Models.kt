@@ -49,6 +49,20 @@ enum class FocusTimerMode { POMODORO, COUNTDOWN, STOPWATCH }
 enum class FocusPhase { IDLE, FOCUS, SHORT_BREAK, LONG_BREAK }
 
 @Serializable
+data class ActiveFocusSession(
+    val mode: FocusTimerMode = FocusTimerMode.POMODORO,
+    val phase: FocusPhase = FocusPhase.IDLE,
+    val isRunning: Boolean = false,
+    val phaseEndEpochMs: Long = 0L,
+    val remainingSecondsWhenPaused: Int = 0,
+    val totalPhaseSeconds: Int = 0,
+    val startedEpochMs: Long = 0L,
+    val elapsedSecondsWhenPaused: Int = 0,
+    val completedPomodoros: Int = 0,
+    val label: String = "Deep Focus"
+)
+
+@Serializable
 data class AppRule(
     val packageName: String,
     val appName: String = "",

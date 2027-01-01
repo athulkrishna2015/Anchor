@@ -199,4 +199,18 @@ class AnchorEngineTest {
         assertEquals("04:A1:FF:09", AnchorEngine.formatNfcTagUid(uid))
         assertEquals("", AnchorEngine.formatNfcTagUid(byteArrayOf()))
     }
+
+    @Test
+    fun blocklistMode_exemptsLaunchersDialersKeyboardsAndSettings() {
+        val blockAll = AnchorSettings(operatingMode = OperatingMode.BLOCKLIST)
+        val runtimeExempt = setOf("com.custom.launcher", "com.custom.dialer", "com.custom.ime")
+
+        assertFalse(AnchorEngine.isAppTargeted("com.android.launcher3", blockAll, "com.athulkrishna.anchor", runtimeExempt))
+        assertFalse(AnchorEngine.isAppTargeted("com.android.dialer", blockAll, "com.athulkrishna.anchor", runtimeExempt))
+        assertFalse(AnchorEngine.isAppTargeted("com.android.settings", blockAll, "com.athulkrishna.anchor", runtimeExempt))
+        assertFalse(AnchorEngine.isAppTargeted("com.custom.launcher", blockAll, "com.athulkrishna.anchor", runtimeExempt))
+        assertFalse(AnchorEngine.isAppTargeted("com.custom.dialer", blockAll, "com.athulkrishna.anchor", runtimeExempt))
+        assertFalse(AnchorEngine.isAppTargeted("com.custom.ime", blockAll, "com.athulkrishna.anchor", runtimeExempt))
+        assertTrue(AnchorEngine.isAppTargeted("com.instagram.android", blockAll, "com.athulkrishna.anchor", runtimeExempt))
+    }
 }

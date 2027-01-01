@@ -7,7 +7,7 @@ locks for the day.
 
 Features:
 * Block apps and websites, unlimited, with no paywall
-* Interventions: breathing, math puzzles, hold-to-unlock, type-a-phrase
+* Interventions: guided breathing, minimal breathing, math puzzles, intention check-in, healthy alternatives, and future-self letter
 * Reels / Shorts / Spotlight feed blocking inside other apps
 * Focus timer with Pomodoro, countdown and stopwatch modes
 * Strict schedules with optional tamper protection

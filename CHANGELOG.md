@@ -2,6 +2,22 @@
 
 All notable changes to the Anchor extension will be documented in this file.
 
+## [1.1.3] - 2027-01-01
+
+### Fixed
+- **Android accessibility config**: corrected the AccessibilityService meta-data name so Android loads the service config; website blocking, Reels/Shorts detection, and the Settings guard now receive full window content.
+- **Android system-app exemptions**: launchers, dialers, enabled keyboards, and Settings are always exempt in Block All Except Exclusions and Strict Focus modes, so Anchor can never lock you out of Home, calls, typing, or Settings.
+- **Android Strict Focus persistence**: active focus sessions persist with their wall-clock end time and run a foreground countdown service, so clearing Recents keeps the countdown and sessions always expire cleanly instead of leaving apps stuck blocked.
+- **Android notification silencing**: silencing now stops the moment a focus session ends, silenced notifications persist across process death, ongoing notifications are skipped, and the in-app digest shows the actual silenced notifications.
+- **Android re-intervention and browser blocking**: re-intervention prompts only appear while you are still in the targeted app and show the real elapsed time; blocked browser pages navigate back so reopening the browser is not stuck on the blocked URL.
+
+### Added
+- **Android schedule editing**: focus schedule start and end times are editable with time pickers on each schedule card.
+- **Android notification permission**: Anchor requests the notification permission on Android 13+ so focus countdowns are visible.
+
+### Removed
+- **Android unwired toggles**: removed the Split-Screen Guard and NFC/QR Unlock switches (and unused NFC permission) that were not wired to any behavior; store text now lists the six implemented interventions.
+
 ## [1.1.2] - 2027-01-01
 
 ### Changed

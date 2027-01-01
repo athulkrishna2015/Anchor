@@ -1,11 +1,14 @@
 package com.athulkrishna.anchor.data
 
 import android.content.Context
+import com.athulkrishna.anchor.domain.ActiveFocusSession
 import com.athulkrishna.anchor.domain.AnchorSettings
 import com.athulkrishna.anchor.domain.AttemptRecord
 import com.athulkrishna.anchor.domain.BatchedNotification
 import com.athulkrishna.anchor.domain.DiagnosticLogEntry
+import com.athulkrishna.anchor.domain.FocusPhase
 import com.athulkrishna.anchor.domain.FocusSessionRecord
+import com.athulkrishna.anchor.domain.FocusTimerMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,19 +37,24 @@ class AnchorRepository(context: Context) {
     private val _logs = MutableStateFlow(loadLogs())
     val logs: StateFlow<List<DiagnosticLogEntry>> = _logs.asStateFlow()
 
-    private val _batchedNotifications = MutableStateFlow<List<BatchedNotification>>(emptyList())
+    private val _batchedNotifications = MutableStateFlow(loadBatchedNotifications())
     val batchedNotifications: StateFlow<List<BatchedNotification>> = _batchedNotifications.asStateFlow()
 
-    @Volatile
-    private var focusRunningFlag: Boolean = false
+    private val _activeFocusSession = MutableStateFlow(loadActiveFocusSession())
+    val activeFocusSession: StateFlow<ActiveFocusSession?> = _activeFocusSession.asStateFlow()
 
     /** packageName -> expiry timestamp ms (persisted across process death) */
     private val activeBypasses = ConcurrentHashMap<String, Long>(loadActiveBypasses())
     /** packageName -> visit start timestamp ms (for Re-Intervention elapsed minutes, persisted across process death) */
     private val visitStartTimes = ConcurrentHashMap<String, Long>(loadVisitStartTimes(activeBypasses.keys))
-    /** active focus session flag synced with AccessibilityService */
+
+    /** Most recent foreground package seen by AnchorAccessibilityService */
     @Volatile
-    var isFocusSessionRunning: Boolean = false
+    var currentForegroundPackage: String = ""
+
+    /** Single source of truth for whether a focus phase is actively blocking right now */
+    val isFocusSessionRunning: Boolean
+        get() = isFocusRunning()
 
     private fun loadSettings(): AnchorSettings {
         val raw = prefs.getString(KEY_SETTINGS, null) ?: return AnchorSettings()
@@ -98,6 +106,78 @@ class AnchorRepository(context: Context) {
         _focusSessions.value = updated
         prefs.edit().putString(KEY_SESSIONS, json.encodeToString(updated)).apply()
         addLog("focus", "session.complete", "${record.durationMinutes}m (${record.mode.name})")
+    }
+
+    private fun loadActiveFocusSession(): ActiveFocusSession? {
+        val raw = prefs.getString(KEY_ACTIVE_FOCUS, null) ?: return null
+        val loaded = runCatching { json.decodeFromString<ActiveFocusSession>(raw) }.getOrNull() ?: return null
+        val now = System.currentTimeMillis()
+        if (loaded.isRunning &&
+            loaded.mode != FocusTimerMode.STOPWATCH &&
+            loaded.phaseEndEpochMs > 0L &&
+            now >= loaded.phaseEndEpochMs
+        ) {
+            prefs.edit().remove(KEY_ACTIVE_FOCUS).apply()
+            return null
+        }
+        return loaded
+    }
+
+    @Synchronized
+    fun saveActiveFocusSession(session: ActiveFocusSession?) {
+        _activeFocusSession.value = session
+        if (session == null) {
+            prefs.edit().remove(KEY_ACTIVE_FOCUS).apply()
+        } else {
+            prefs.edit().putString(KEY_ACTIVE_FOCUS, json.encodeToString(session)).apply()
+        }
+    }
+
+    @Synchronized
+    fun clearActiveFocusSession() {
+        saveActiveFocusSession(null)
+    }
+
+    /**
+     * Returns true only when an active FOCUS phase is currently running and has not passed
+     * its persisted wall-clock end time. Auto-expires stale countdown/pomodoro focus sessions
+     * so clearing the app from Recents can never leave apps permanently blocked.
+     */
+    fun isFocusRunning(nowMs: Long = System.currentTimeMillis()): Boolean {
+        val session = _activeFocusSession.value ?: return false
+        if (!session.isRunning || session.phase != FocusPhase.FOCUS) return false
+        if (session.mode != FocusTimerMode.STOPWATCH &&
+            session.phaseEndEpochMs > 0L &&
+            nowMs >= session.phaseEndEpochMs
+        ) {
+            expireTimedFocusSessionIfElapsed(session, nowMs)
+            return false
+        }
+        return true
+    }
+
+    @Synchronized
+    private fun expireTimedFocusSessionIfElapsed(expected: ActiveFocusSession, nowMs: Long) {
+        val current = _activeFocusSession.value ?: return
+        if (current != expected) return
+        if (current.mode != FocusTimerMode.STOPWATCH &&
+            current.phaseEndEpochMs > 0L &&
+            nowMs >= current.phaseEndEpochMs
+        ) {
+            if (current.phase == FocusPhase.FOCUS) {
+                val mins = (current.totalPhaseSeconds / 60).coerceAtLeast(1)
+                recordFocusSession(
+                    FocusSessionRecord(
+                        timestampMs = nowMs,
+                        durationMinutes = mins,
+                        mode = current.mode,
+                        label = current.label,
+                        completed = true
+                    )
+                )
+            }
+            saveActiveFocusSession(null)
+        }
     }
 
     private fun loadLogs(): List<DiagnosticLogEntry> {
@@ -203,18 +283,22 @@ class AnchorRepository(context: Context) {
 
     fun getVisitStartedAt(packageName: String): Long? = visitStartTimes[packageName]
 
-    fun setFocusRunning(running: Boolean) {
-        focusRunningFlag = running
+    private fun loadBatchedNotifications(): List<BatchedNotification> {
+        val raw = prefs.getString(KEY_BATCHED_NOTIFS, null) ?: return emptyList()
+        return runCatching { json.decodeFromString<List<BatchedNotification>>(raw) }.getOrDefault(emptyList())
     }
 
-    fun isFocusRunning(): Boolean = focusRunningFlag
-
+    @Synchronized
     fun recordBatchedNotification(item: BatchedNotification) {
-        _batchedNotifications.value = (_batchedNotifications.value + item).takeLast(100)
+        val updated = (_batchedNotifications.value + item).takeLast(100)
+        _batchedNotifications.value = updated
+        prefs.edit().putString(KEY_BATCHED_NOTIFS, json.encodeToString(updated)).apply()
     }
 
+    @Synchronized
     fun clearBatchedNotifications() {
         _batchedNotifications.value = emptyList()
+        prefs.edit().remove(KEY_BATCHED_NOTIFS).apply()
     }
 
     fun countOpensToday(nowMs: Long = System.currentTimeMillis()): Int {
@@ -236,5 +320,7 @@ class AnchorRepository(context: Context) {
         private const val KEY_LOGS = "anchor_logs_v1"
         private const val KEY_BYPASSES = "anchor_active_bypasses_v1"
         private const val KEY_VISIT_STARTS = "anchor_visit_starts_v1"
+        private const val KEY_ACTIVE_FOCUS = "anchor_active_focus_v1"
+        private const val KEY_BATCHED_NOTIFS = "anchor_batched_notifs_v1"
     }
 }

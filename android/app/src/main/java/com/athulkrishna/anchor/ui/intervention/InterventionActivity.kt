@@ -53,6 +53,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -90,87 +91,110 @@ private enum class OverlayStage {
 
 class InterventionActivity : ComponentActivity() {
 
+    private var activeIntentState by mutableStateOf<Intent?>(null)
+    private var launchGeneration by mutableIntStateOf(0)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        activeIntentState = intent
+        launchGeneration++
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        val pkg = intent.getStringExtra(EXTRA_PACKAGE_NAME) ?: "com.instagram.android"
-        val appLabel = intent.getStringExtra(EXTRA_APP_LABEL) ?: "App"
-        val hardBlockReason = intent.getStringExtra(EXTRA_HARD_BLOCK_REASON)
-        val isReIntervention = intent.getBooleanExtra(EXTRA_IS_REINTERVENTION, false)
-        val isPreview = intent.getBooleanExtra(EXTRA_IS_PREVIEW, false)
-        val previewTypeName = intent.getStringExtra(EXTRA_PREVIEW_TYPE)
-        val productivePackage = intent.getStringExtra(EXTRA_PRODUCTIVE_PACKAGE).orEmpty()
-
-        val repo = (application as AnchorApplication).repository
-        val settings = repo.settings.value
-        val appRule = settings.appRules.find { it.packageName == pkg }
-        val now = System.currentTimeMillis()
-        val attempts24h = AnchorEngine.countAttempts24hForTarget(repo.attempts.value, pkg, now)
-        val streakDays = AnchorEngine.calculateSavedStreakDays(repo.attempts.value, now)
-
-        val resolvedType = when {
-            previewTypeName != null -> runCatching { InterventionType.valueOf(previewTypeName) }.getOrDefault(settings.interventionType)
-            isReIntervention -> appRule?.reInterventionType ?: settings.reInterventionType ?: settings.interventionType
-            else -> appRule?.interventionTypeOverride ?: settings.interventionType
-        }
-
-        val effectiveDuration = AnchorEngine.effectiveEscalatingDurationSeconds(
-            settings = settings,
-            perAppOverrideSeconds = appRule?.customDurationSeconds,
-            opensToday = repo.countOpensToday(now)
-        )
-        val maxSliderMins = (appRule?.reInterventionIntervalMinutes ?: settings.reInterventionIntervalMinutes).coerceIn(1, 120)
-        val visitStartedAt = repo.getVisitStartedAt(pkg)
+        activeIntentState = intent
+        launchGeneration = 1
 
         // Pressing system Back acts as "I don't want to open this app" (saves the user)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
+                val cur = activeIntentState ?: intent
+                val pkg = cur.getStringExtra(EXTRA_PACKAGE_NAME) ?: "com.instagram.android"
+                val appLabel = cur.getStringExtra(EXTRA_APP_LABEL) ?: "App"
+                val isPreview = cur.getBooleanExtra(EXTRA_IS_PREVIEW, false)
                 exitToHome(isPreview, pkg, appLabel, recordSave = !isPreview)
             }
         })
 
         setContent {
-            AnchorExpressiveTheme(darkTheme = true) {
-                InterventionFlowScreen(
-                    appLabel = appLabel,
+            val curIntent = activeIntentState ?: intent
+            val gen = launchGeneration
+
+            key(gen) {
+                val pkg = curIntent.getStringExtra(EXTRA_PACKAGE_NAME) ?: "com.instagram.android"
+                val appLabel = curIntent.getStringExtra(EXTRA_APP_LABEL) ?: "App"
+                val hardBlockReason = curIntent.getStringExtra(EXTRA_HARD_BLOCK_REASON)
+                val isReIntervention = curIntent.getBooleanExtra(EXTRA_IS_REINTERVENTION, false)
+                val elapsedMinutesExtra = curIntent.getIntExtra(EXTRA_ELAPSED_MINUTES, -1).takeIf { it > 0 }
+                val isPreview = curIntent.getBooleanExtra(EXTRA_IS_PREVIEW, false)
+                val previewTypeName = curIntent.getStringExtra(EXTRA_PREVIEW_TYPE)
+                val productivePackage = curIntent.getStringExtra(EXTRA_PRODUCTIVE_PACKAGE).orEmpty()
+
+                val repo = (application as AnchorApplication).repository
+                val settings = repo.settings.value
+                val appRule = settings.appRules.find { it.packageName == pkg }
+                val now = System.currentTimeMillis()
+                val attempts24h = AnchorEngine.countAttempts24hForTarget(repo.attempts.value, pkg, now)
+                val streakDays = AnchorEngine.calculateSavedStreakDays(repo.attempts.value, now)
+
+                val resolvedType = when {
+                    previewTypeName != null -> runCatching { InterventionType.valueOf(previewTypeName) }.getOrDefault(settings.interventionType)
+                    isReIntervention -> appRule?.reInterventionType ?: settings.reInterventionType ?: settings.interventionType
+                    else -> appRule?.interventionTypeOverride ?: settings.interventionType
+                }
+
+                val effectiveDuration = AnchorEngine.effectiveEscalatingDurationSeconds(
                     settings = settings,
-                    interventionType = resolvedType,
-                    durationSeconds = effectiveDuration,
-                    attempts24h = attempts24h,
-                    streakDays = streakDays,
-                    maxSliderMinutes = maxSliderMins,
-                    hardBlockReason = hardBlockReason,
-                    isReIntervention = isReIntervention,
-                    visitStartedAt = visitStartedAt,
-                    isPreview = isPreview,
-                    onBuzz = { ms -> if (settings.hapticsEnabled) vibrateOnce(this, ms) },
-                    onSaveAndExit = { exitToHome(isPreview, pkg, appLabel, recordSave = !isPreview) },
-                    productivePackage = productivePackage,
-                    onGoProductive = {
-                        val target = if (productivePackage.isNotBlank()) packageManager.getLaunchIntentForPackage(productivePackage) else null
-                        if (target != null) {
-                            target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            startActivity(target)
-                            finish()
-                        } else {
-                            exitToHome(isPreview, pkg, appLabel, recordSave = !isPreview)
-                        }
-                    },
-                    onProceed = { chosenMinutes, intention ->
-                        if (isPreview) {
-                            finish()
-                            return@InterventionFlowScreen
-                        }
-                        repo.recordAttempt(pkg, appLabel, "opened", intention)
-                        val grantMins = chosenMinutes ?: settings.defaultBypassMinutes
-                        repo.grantBypass(pkg, grantMins)
-                        val reEnabled = appRule?.reInterventionEnabled ?: settings.reInterventionEnabled
-                        if (reEnabled) {
-                            ReInterventionService.startCountdown(this, pkg, appLabel, grantMins)
-                        }
-                        finish()
-                    }
+                    perAppOverrideSeconds = appRule?.customDurationSeconds,
+                    opensToday = repo.countOpensToday(now)
                 )
+                val maxSliderMins = (appRule?.reInterventionIntervalMinutes ?: settings.reInterventionIntervalMinutes).coerceIn(1, 120)
+                val visitStartedAt = repo.getVisitStartedAt(pkg)
+
+                AnchorExpressiveTheme(darkTheme = true) {
+                    InterventionFlowScreen(
+                        appLabel = appLabel,
+                        settings = settings,
+                        interventionType = resolvedType,
+                        durationSeconds = effectiveDuration,
+                        attempts24h = attempts24h,
+                        streakDays = streakDays,
+                        maxSliderMinutes = maxSliderMins,
+                        hardBlockReason = hardBlockReason,
+                        isReIntervention = isReIntervention,
+                        visitStartedAt = visitStartedAt,
+                        elapsedMinutesOverride = elapsedMinutesExtra,
+                        isPreview = isPreview,
+                        onBuzz = { ms -> if (settings.hapticsEnabled) vibrateOnce(this@InterventionActivity, ms) },
+                        onSaveAndExit = { exitToHome(isPreview, pkg, appLabel, recordSave = !isPreview) },
+                        productivePackage = productivePackage,
+                        onGoProductive = {
+                            val target = if (productivePackage.isNotBlank()) packageManager.getLaunchIntentForPackage(productivePackage) else null
+                            if (target != null) {
+                                target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                startActivity(target)
+                                finish()
+                            } else {
+                                exitToHome(isPreview, pkg, appLabel, recordSave = !isPreview)
+                            }
+                        },
+                        onProceed = { chosenMinutes, intention ->
+                            if (isPreview) {
+                                finish()
+                                return@InterventionFlowScreen
+                            }
+                            repo.recordAttempt(pkg, appLabel, "opened", intention)
+                            val grantMins = chosenMinutes ?: settings.defaultBypassMinutes
+                            repo.grantBypass(pkg, grantMins)
+                            val reEnabled = appRule?.reInterventionEnabled ?: settings.reInterventionEnabled
+                            if (reEnabled) {
+                                ReInterventionService.startCountdown(this@InterventionActivity, pkg, appLabel, grantMins)
+                            }
+                            finish()
+                        }
+                    )
+                }
             }
         }
     }
@@ -214,6 +238,7 @@ class InterventionActivity : ComponentActivity() {
         const val EXTRA_IS_PREVIEW = "extra_is_preview"
         const val EXTRA_PREVIEW_TYPE = "extra_preview_type"
         const val EXTRA_PRODUCTIVE_PACKAGE = "extra_productive_package"
+        const val EXTRA_ELAPSED_MINUTES = "extra_elapsed_minutes"
     }
 }
 
@@ -230,6 +255,7 @@ private fun InterventionFlowScreen(
     hardBlockReason: String?,
     isReIntervention: Boolean,
     visitStartedAt: Long?,
+    elapsedMinutesOverride: Int? = null,
     isPreview: Boolean,
     onBuzz: (Long) -> Unit,
     onSaveAndExit: () -> Unit,
@@ -342,9 +368,9 @@ private fun InterventionFlowScreen(
                         textAlign = TextAlign.Center
                     )
                     Spacer(Modifier.height(12.dp))
-                    val elapsedMins = visitStartedAt?.let {
+                    val elapsedMins = elapsedMinutesOverride ?: visitStartedAt?.let {
                         ((System.currentTimeMillis() - it) / 60_000L).toInt().coerceAtLeast(1)
-                    } ?: 5
+                    } ?: 1
                     Text(
                         text = "You have spent about $elapsedMins minute${if (elapsedMins > 1) "s" else ""} on $appLabel this stretch. That time does not come back.",
                         style = MaterialTheme.typography.bodyLarge,

@@ -18,6 +18,31 @@ object AnchorEngine {
     const val MINUTES_SAVED_PER_PREVENTED = 3
     const val DAY_MS = 24L * 60L * 60L * 1000L
 
+    /**
+     * Core system packages that must never be blocked in Block All Except Exclusions
+     * or Strict Focus mode (supplemented at runtime by SystemPackageResolver).
+     */
+    val CRITICAL_SYSTEM_PACKAGES = setOf(
+        "com.android.systemui",
+        "android",
+        "com.android.settings",
+        "com.android.dialer",
+        "com.google.android.dialer",
+        "com.samsung.android.dialer",
+        "com.samsung.android.incallui",
+        "com.android.server.telecom",
+        "com.android.phone",
+        "com.android.launcher",
+        "com.android.launcher3",
+        "com.google.android.apps.nexuslauncher",
+        "com.sec.android.app.launcher",
+        "com.android.inputmethod.latin",
+        "com.google.android.inputmethod.latin",
+        "com.samsung.android.honeyboard",
+        "com.android.packageinstaller",
+        "com.google.android.packageinstaller"
+    )
+
     val ADULT_DOMAIN_KEYWORDS = setOf(
         "pornhub", "xvideos", "xnxx", "xhamster", "redtube", "youporn",
         "onlyfans", "chaturbate", "stripchat", "spankbang", "eporner",
@@ -101,11 +126,17 @@ object AnchorEngine {
 
     /**
      * Determines if [packageName] is targeted for intervention/blocking under the current operating mode.
+     * Core system apps (launchers, dialers, keyboards, Settings) are always exempt.
      */
-    fun isAppTargeted(packageName: String, settings: AnchorSettings, ownPackageName: String): Boolean {
+    fun isAppTargeted(
+        packageName: String,
+        settings: AnchorSettings,
+        ownPackageName: String,
+        systemExemptPackages: Set<String> = emptySet()
+    ): Boolean {
         if (!settings.masterEnabled) return false
         if (packageName.isBlank() || packageName == ownPackageName) return false
-        if (packageName == "com.android.systemui" || packageName == "android") return false
+        if (packageName in CRITICAL_SYSTEM_PACKAGES || packageName in systemExemptPackages) return false
 
         val rule = settings.appRules.find { it.packageName == packageName }
         return when (settings.operatingMode) {

@@ -1,5 +1,10 @@
 package com.athulkrishna.anchor.ui.screens
 
+import android.app.TimePickerDialog
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -22,21 +27,12 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import android.app.admin.DevicePolicyManager
-import android.content.ComponentName
-import android.content.Intent
-import android.provider.Settings
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.athulkrishna.anchor.domain.AnchorEngine
-import com.athulkrishna.anchor.service.AnchorDeviceAdminReceiver
-import java.util.UUID
 import com.athulkrishna.anchor.domain.OperatingMode
+import com.athulkrishna.anchor.service.AnchorDeviceAdminReceiver
 import com.athulkrishna.anchor.ui.MainViewModel
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -50,13 +46,14 @@ fun SchedulesAndSettingsScreen(viewModel: MainViewModel) {
     val context = LocalContext.current
     val strictLocked = viewModel.isStrictLockedNow()
     val timeFmt = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
+    val digestFmt = SimpleDateFormat("HH:mm", Locale.getDefault())
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Focus Schedules (with overnight & strict lock support)
+        // Focus Schedules (with overnight, strict lock & editable times)
         item {
             Text("Repeating Focus Schedules", style = MaterialTheme.typography.titleLarge)
         }
@@ -90,6 +87,36 @@ fun SchedulesAndSettingsScreen(viewModel: MainViewModel) {
                             enabled = !strictLocked,
                             onCheckedChange = { enabled -> viewModel.upsertSchedule(sched.copy(enabled = enabled)) }
                         )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            enabled = !strictLocked,
+                            onClick = {
+                                TimePickerDialog(
+                                    context,
+                                    { _, h, m -> viewModel.upsertSchedule(sched.copy(startHour = h, startMinute = m)) },
+                                    sched.startHour,
+                                    sched.startMinute,
+                                    true
+                                ).show()
+                            }
+                        ) {
+                            Text(String.format("Start %02d:%02d", sched.startHour, sched.startMinute))
+                        }
+                        OutlinedButton(
+                            enabled = !strictLocked,
+                            onClick = {
+                                TimePickerDialog(
+                                    context,
+                                    { _, h, m -> viewModel.upsertSchedule(sched.copy(endHour = h, endMinute = m)) },
+                                    sched.endHour,
+                                    sched.endMinute,
+                                    true
+                                ).show()
+                            }
+                        ) {
+                            Text(String.format("End %02d:%02d", sched.endHour, sched.endMinute))
+                        }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(
@@ -134,13 +161,6 @@ fun SchedulesAndSettingsScreen(viewModel: MainViewModel) {
                         checked = settings.uninstallProtectionEnabled,
                         enabled = !strictLocked,
                         onCheckedChange = { v -> viewModel.updateSettingsIfUnlocked { it.copy(uninstallProtectionEnabled = v) } }
-                    )
-                    ToggleSettingRow(
-                        title = "Split-Screen & Floating Window Guard",
-                        subtitle = "Detect multi-window bypass attempts",
-                        checked = settings.splitScreenProtectionEnabled,
-                        enabled = !strictLocked,
-                        onCheckedChange = { v -> viewModel.updateSettingsIfUnlocked { it.copy(splitScreenProtectionEnabled = v) } }
                     )
                 }
             }
@@ -194,7 +214,7 @@ fun SchedulesAndSettingsScreen(viewModel: MainViewModel) {
             }
         }
 
-        // Notification Silencing & Physical NFC/QR + Device Admin Lock
+        // Notification Silencing Digest & Device Admin Lock
         item {
             Card(
                 shape = RoundedCornerShape(24.dp),
@@ -202,10 +222,10 @@ fun SchedulesAndSettingsScreen(viewModel: MainViewModel) {
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("Notification Silencing & Physical Unlock", style = MaterialTheme.typography.titleMedium)
+                    Text("Notification Silencing & Uninstall Lock", style = MaterialTheme.typography.titleMedium)
                     ToggleSettingRow(
                         title = "Silence & Batch Blocked Notifications",
-                        subtitle = "Suppress distracting alerts during Focus/Strict sessions (${batchedNotifications.size} batched)",
+                        subtitle = "Suppress distracting alerts during Focus/Strict sessions (${batchedNotifications.size} in digest)",
                         checked = settings.silenceBlockedNotifications,
                         enabled = !strictLocked,
                         onCheckedChange = { v -> viewModel.updateSettingsIfUnlocked { it.copy(silenceBlockedNotifications = v) } }
@@ -222,24 +242,31 @@ fun SchedulesAndSettingsScreen(viewModel: MainViewModel) {
                             }
                         }
                     }
-                    ToggleSettingRow(
-                        title = "Physical NFC / QR Unlock",
-                        subtitle = if (settings.registeredUnlockToken.isBlank()) {
-                            "Require a physical NFC tag or printed QR code to unlock Strict Mode"
-                        } else {
-                            "Active token: ${settings.registeredUnlockToken}"
-                        },
-                        checked = settings.nfcQrUnlockEnabled,
-                        enabled = !strictLocked,
-                        onCheckedChange = { v ->
-                            viewModel.updateSettingsIfUnlocked {
-                                val token = it.registeredUnlockToken.ifBlank {
-                                    "ANCHOR-" + UUID.randomUUID().toString().take(8).uppercase(Locale.ROOT)
+                    if (batchedNotifications.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "Silenced Notification Digest",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.secondary
+                            )
+                            batchedNotifications.takeLast(20).reversed().forEach { item ->
+                                Column(modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
+                                    Text(
+                                        text = "[${digestFmt.format(Date(item.timestampMs))}] ${item.title}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    if (item.text.isNotBlank()) {
+                                        Text(
+                                            text = item.text,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
                                 }
-                                it.copy(nfcQrUnlockEnabled = v, registeredUnlockToken = token)
                             }
                         }
-                    )
+                    }
                     OutlinedButton(onClick = {
                         val adminComponent = ComponentName(context, AnchorDeviceAdminReceiver::class.java)
                         val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {

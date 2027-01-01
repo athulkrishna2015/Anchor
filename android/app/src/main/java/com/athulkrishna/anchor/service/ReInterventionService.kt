@@ -40,7 +40,7 @@ class ReInterventionService : Service() {
                 val label = intent.getStringExtra(EXTRA_APP_LABEL) ?: pkg
                 val minutes = intent.getIntExtra(EXTRA_MINUTES, 5).coerceIn(1, 1440)
                 startForeground(NOTIF_ID, buildNotification(label, minutes * 60))
-                startCountdown(pkg, label, minutes * 60)
+                startCountdown(pkg, label, minutes)
             }
             ACTION_STOP -> {
                 countdownJob?.cancel()
@@ -51,9 +51,10 @@ class ReInterventionService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun startCountdown(packageName: String, appLabel: String, totalSeconds: Int) {
+    private fun startCountdown(packageName: String, appLabel: String, grantedMinutes: Int) {
         countdownJob?.cancel()
         val repo = (application as AnchorApplication).repository
+        val totalSeconds = grantedMinutes * 60
         countdownJob = scope.launch {
             var remaining = totalSeconds
             while (remaining > 0) {
@@ -64,17 +65,31 @@ class ReInterventionService : Service() {
                 delay(1000L)
                 remaining--
             }
-            repo.clearBypass(packageName)
-            repo.addLog("reintervention", "timer.expired", appLabel)
 
-            // Trigger Re-Intervention overlay
-            val overlayIntent = Intent(this@ReInterventionService, InterventionActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                putExtra(InterventionActivity.EXTRA_PACKAGE_NAME, packageName)
-                putExtra(InterventionActivity.EXTRA_APP_LABEL, appLabel)
-                putExtra(InterventionActivity.EXTRA_IS_REINTERVENTION, true)
+            // Compute elapsed minutes BEFORE clearing bypass/visit start time
+            val visitStart = repo.getVisitStartedAt(packageName)
+            val elapsedMinutes = visitStart?.let {
+                ((System.currentTimeMillis() - it) / 60_000L).toInt().coerceAtLeast(1)
+            } ?: grantedMinutes.coerceAtLeast(1)
+
+            repo.clearBypass(packageName)
+
+            // Only show the re-intervention prompt if the user is still inside the targeted app
+            val foregroundPkg = repo.currentForegroundPackage
+            if (foregroundPkg == packageName) {
+                repo.addLog("reintervention", "timer.expired", "$appLabel (${elapsedMinutes}m)")
+                val overlayIntent = Intent(this@ReInterventionService, InterventionActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    putExtra(InterventionActivity.EXTRA_PACKAGE_NAME, packageName)
+                    putExtra(InterventionActivity.EXTRA_APP_LABEL, appLabel)
+                    putExtra(InterventionActivity.EXTRA_IS_REINTERVENTION, true)
+                    putExtra(InterventionActivity.EXTRA_ELAPSED_MINUTES, elapsedMinutes)
+                }
+                startActivity(overlayIntent)
+            } else {
+                repo.addLog("reintervention", "timer.expired.background", "$appLabel (fg=$foregroundPkg)")
             }
-            startActivity(overlayIntent)
+
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
         }

@@ -1,24 +1,29 @@
 package com.athulkrishna.anchor.ui
 
+import android.Manifest
 import android.app.Application
+import android.content.pm.PackageManager
+import android.os.Build
 import android.provider.Settings
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.athulkrishna.anchor.AnchorApplication
 import com.athulkrishna.anchor.data.InstalledAppInfo
 import com.athulkrishna.anchor.data.ScreenTimeInsights
 import com.athulkrishna.anchor.data.UsageStatsHelper
+import com.athulkrishna.anchor.domain.ActiveFocusSession
 import com.athulkrishna.anchor.domain.AnchorEngine
 import com.athulkrishna.anchor.domain.AnchorSettings
 import com.athulkrishna.anchor.domain.AppRule
 import com.athulkrishna.anchor.domain.FocusPhase
 import com.athulkrishna.anchor.domain.FocusSchedule
 import com.athulkrishna.anchor.domain.FocusSessionRecord
-import com.athulkrishna.anchor.domain.FocusTimerEngine
 import com.athulkrishna.anchor.domain.FocusTimerMode
 import com.athulkrishna.anchor.domain.FocusTimerState
 import com.athulkrishna.anchor.domain.SavingsSummary
 import com.athulkrishna.anchor.service.AnchorAccessibilityService
+import com.athulkrishna.anchor.service.FocusTimerService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -33,7 +38,8 @@ import kotlinx.coroutines.launch
 data class PermissionStatus(
     val accessibilityEnabled: Boolean = false,
     val usageStatsEnabled: Boolean = false,
-    val overlayEnabled: Boolean = false
+    val overlayEnabled: Boolean = false,
+    val notificationsEnabled: Boolean = true
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -63,10 +69,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val permissions: StateFlow<PermissionStatus> = _permissions.asStateFlow()
 
     private val _timerState = MutableStateFlow(
-        FocusTimerState(
-            remainingSeconds = settings.value.pomodoroFocusMinutes * 60,
-            totalPhaseSeconds = settings.value.pomodoroFocusMinutes * 60
-        )
+        buildTimerStateFromSession(repository.activeFocusSession.value)
     )
     val timerState: StateFlow<FocusTimerState> = _timerState.asStateFlow()
 
@@ -74,13 +77,81 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         refreshSystemData()
+        val persisted = repository.activeFocusSession.value
+        if (persisted != null && persisted.isRunning) {
+            FocusTimerService.start(getApplication())
+            startUiSyncTicker()
+        }
+        viewModelScope.launch {
+            repository.activeFocusSession.collect { session ->
+                _timerState.value = buildTimerStateFromSession(session, _timerState.value.mode, _timerState.value.label)
+                if (session != null && session.isRunning) {
+                    if (timerJob?.isActive != true) startUiSyncTicker()
+                } else {
+                    timerJob?.cancel()
+                }
+            }
+        }
+    }
+
+    private fun buildTimerStateFromSession(
+        session: ActiveFocusSession?,
+        fallbackMode: FocusTimerMode = FocusTimerMode.POMODORO,
+        fallbackLabel: String = "Deep Focus"
+    ): FocusTimerState {
+        if (session == null) {
+            val mins = settings.value.pomodoroFocusMinutes
+            return FocusTimerState(
+                mode = fallbackMode,
+                phase = FocusPhase.IDLE,
+                isRunning = false,
+                remainingSeconds = if (fallbackMode == FocusTimerMode.STOPWATCH) 0 else mins * 60,
+                totalPhaseSeconds = if (fallbackMode == FocusTimerMode.STOPWATCH) 0 else mins * 60,
+                label = fallbackLabel
+            )
+        }
+        val now = System.currentTimeMillis()
+        return if (session.mode == FocusTimerMode.STOPWATCH) {
+            val elapsed = if (session.isRunning) {
+                session.elapsedSecondsWhenPaused + ((now - session.startedEpochMs) / 1000L).toInt().coerceAtLeast(0)
+            } else {
+                session.elapsedSecondsWhenPaused
+            }
+            FocusTimerState(
+                mode = session.mode,
+                phase = session.phase,
+                isRunning = session.isRunning,
+                remainingSeconds = 0,
+                totalPhaseSeconds = 0,
+                elapsedSeconds = elapsed,
+                completedPomodoros = session.completedPomodoros,
+                label = session.label
+            )
+        } else {
+            val remaining = if (session.isRunning) {
+                ((session.phaseEndEpochMs - now + 999L) / 1000L).toInt().coerceAtLeast(0)
+            } else {
+                session.remainingSecondsWhenPaused
+            }
+            FocusTimerState(
+                mode = session.mode,
+                phase = session.phase,
+                isRunning = session.isRunning,
+                remainingSeconds = remaining,
+                totalPhaseSeconds = session.totalPhaseSeconds,
+                elapsedSeconds = (session.totalPhaseSeconds - remaining).coerceAtLeast(0),
+                completedPomodoros = session.completedPomodoros,
+                label = session.label
+            )
+        }
     }
 
     fun isStrictLockedNow(): Boolean {
+        val now = System.currentTimeMillis()
         return AnchorEngine.isStrictLockActive(
             settings = settings.value,
-            nowMs = System.currentTimeMillis(),
-            isFocusSessionRunning = _timerState.value.isRunning && _timerState.value.phase == FocusPhase.FOCUS
+            nowMs = now,
+            isFocusSessionRunning = repository.isFocusRunning(now)
         )
     }
 
@@ -91,10 +162,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _installedApps.value = apps
             val targeted = settings.value.appRules.filter { it.enabled }.map { it.packageName }.toSet()
             _screenTime.value = UsageStatsHelper.computeScreenTimeInsights(ctx, targeted)
+            val notifGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
             _permissions.value = PermissionStatus(
                 accessibilityEnabled = isAccessibilityServiceEnabled(),
                 usageStatsEnabled = UsageStatsHelper.hasUsageStatsPermission(ctx),
-                overlayEnabled = Settings.canDrawOverlays(ctx)
+                overlayEnabled = Settings.canDrawOverlays(ctx),
+                notificationsEnabled = notifGranted
             )
         }
     }
@@ -180,46 +254,102 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startFocusTimer(customMinutes: Int? = null) {
         val s = settings.value
-        val mins = customMinutes ?: s.pomodoroFocusMinutes
+        val mins = (customMinutes ?: s.pomodoroFocusMinutes).coerceIn(1, 240)
         val mode = _timerState.value.mode
-        repository.setFocusRunning(true)
-        _timerState.value = FocusTimerEngine.start(mode, mins, _timerState.value.label)
-        repository.isFocusSessionRunning = true
+        val now = System.currentTimeMillis()
+        val session = if (mode == FocusTimerMode.STOPWATCH) {
+            ActiveFocusSession(
+                mode = mode,
+                phase = FocusPhase.FOCUS,
+                isRunning = true,
+                phaseEndEpochMs = 0L,
+                remainingSecondsWhenPaused = 0,
+                totalPhaseSeconds = 0,
+                startedEpochMs = now,
+                elapsedSecondsWhenPaused = 0,
+                completedPomodoros = 0,
+                label = _timerState.value.label
+            )
+        } else {
+            ActiveFocusSession(
+                mode = mode,
+                phase = FocusPhase.FOCUS,
+                isRunning = true,
+                phaseEndEpochMs = now + mins * 60_000L,
+                remainingSecondsWhenPaused = mins * 60,
+                totalPhaseSeconds = mins * 60,
+                startedEpochMs = now,
+                elapsedSecondsWhenPaused = 0,
+                completedPomodoros = 0,
+                label = _timerState.value.label
+            )
+        }
+        repository.saveActiveFocusSession(session)
         repository.addLog("focus", "session.start", "${mode.name} ${mins}m")
-        startTicker()
+        FocusTimerService.start(getApplication())
+        startUiSyncTicker()
     }
 
     fun pauseOrResumeFocusTimer() {
-        val current = _timerState.value
-        if (current.phase == FocusPhase.IDLE) return
+        val session = repository.activeFocusSession.value ?: return
+        if (session.phase == FocusPhase.IDLE) return
         // Strict focus mode blocks pausing/stopping during focus
-        if (current.isRunning && settings.value.focusStrictMode && current.phase == FocusPhase.FOCUS) {
+        if (session.isRunning && settings.value.focusStrictMode && session.phase == FocusPhase.FOCUS) {
             return
         }
-        val nextRunning = !current.isRunning
-        _timerState.value = current.copy(isRunning = nextRunning)
-        repository.isFocusSessionRunning = nextRunning && current.phase == FocusPhase.FOCUS
-        if (nextRunning) startTicker() else timerJob?.cancel()
+        val now = System.currentTimeMillis()
+        if (session.isRunning) {
+            val paused = if (session.mode == FocusTimerMode.STOPWATCH) {
+                val elapsed = session.elapsedSecondsWhenPaused + ((now - session.startedEpochMs) / 1000L).toInt().coerceAtLeast(0)
+                session.copy(isRunning = false, elapsedSecondsWhenPaused = elapsed)
+            } else {
+                val rem = ((session.phaseEndEpochMs - now + 999L) / 1000L).toInt().coerceAtLeast(1)
+                session.copy(isRunning = false, remainingSecondsWhenPaused = rem)
+            }
+            repository.saveActiveFocusSession(paused)
+            FocusTimerService.stop(getApplication())
+            timerJob?.cancel()
+        } else {
+            val resumed = if (session.mode == FocusTimerMode.STOPWATCH) {
+                session.copy(isRunning = true, startedEpochMs = now)
+            } else {
+                val rem = session.remainingSecondsWhenPaused.coerceAtLeast(1)
+                session.copy(isRunning = true, phaseEndEpochMs = now + rem * 1000L)
+            }
+            repository.saveActiveFocusSession(resumed)
+            FocusTimerService.start(getApplication())
+            startUiSyncTicker()
+        }
     }
 
     fun stopFocusTimer() {
+        val session = repository.activeFocusSession.value
         val current = _timerState.value
         if (current.isRunning && settings.value.focusStrictMode && current.phase == FocusPhase.FOCUS) {
             return
         }
         timerJob?.cancel()
-        if (current.mode == FocusTimerMode.STOPWATCH && current.elapsedSeconds >= 60) {
-            repository.recordFocusSession(
-                FocusSessionRecord(
-                    timestampMs = System.currentTimeMillis(),
-                    durationMinutes = current.elapsedSeconds / 60,
-                    mode = FocusTimerMode.STOPWATCH,
-                    label = current.label,
-                    completed = true
+        FocusTimerService.stop(getApplication())
+        if (session != null && session.mode == FocusTimerMode.STOPWATCH) {
+            val now = System.currentTimeMillis()
+            val elapsed = if (session.isRunning) {
+                session.elapsedSecondsWhenPaused + ((now - session.startedEpochMs) / 1000L).toInt().coerceAtLeast(0)
+            } else {
+                session.elapsedSecondsWhenPaused
+            }
+            if (elapsed >= 60) {
+                repository.recordFocusSession(
+                    FocusSessionRecord(
+                        timestampMs = now,
+                        durationMinutes = elapsed / 60,
+                        mode = FocusTimerMode.STOPWATCH,
+                        label = session.label,
+                        completed = true
+                    )
                 )
-            )
+            }
         }
-        repository.isFocusSessionRunning = false
+        repository.clearActiveFocusSession()
         val mins = settings.value.pomodoroFocusMinutes
         _timerState.value = FocusTimerState(
             mode = current.mode,
@@ -231,33 +361,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    private fun startTicker() {
+    private fun startUiSyncTicker() {
         timerJob?.cancel()
         timerJob = viewModelScope.launch {
             while (true) {
-                delay(1000L)
-                val s = settings.value
-                val (next, completedMins) = FocusTimerEngine.tick(
-                    state = _timerState.value,
-                    focusMinutes = s.pomodoroFocusMinutes,
-                    shortBreakMinutes = s.pomodoroShortBreakMinutes,
-                    longBreakMinutes = s.pomodoroLongBreakMinutes,
-                    cyclesBeforeLongBreak = s.pomodoroCyclesBeforeLongBreak
-                )
-                _timerState.value = next
-                repository.isFocusSessionRunning = next.isRunning && next.phase == FocusPhase.FOCUS
-                if (completedMins != null) {
-                    repository.recordFocusSession(
-                        FocusSessionRecord(
-                            timestampMs = System.currentTimeMillis(),
-                            durationMinutes = completedMins,
-                            mode = next.mode,
-                            label = next.label,
-                            completed = true
-                        )
-                    )
+                val session = repository.activeFocusSession.value
+                if (session == null || !session.isRunning) {
+                    _timerState.value = buildTimerStateFromSession(session, _timerState.value.mode, _timerState.value.label)
+                    break
                 }
-                if (!next.isRunning) break
+                // Check expiration even if service hasn't ticked yet
+                repository.isFocusRunning()
+                _timerState.value = buildTimerStateFromSession(repository.activeFocusSession.value, _timerState.value.mode, _timerState.value.label)
+                delay(1000L)
             }
         }
     }

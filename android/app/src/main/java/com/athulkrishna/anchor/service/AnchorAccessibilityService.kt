@@ -6,6 +6,7 @@ import android.content.Intent
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.athulkrishna.anchor.AnchorApplication
+import com.athulkrishna.anchor.data.SystemPackageResolver
 import com.athulkrishna.anchor.data.UsageStatsHelper
 import com.athulkrishna.anchor.domain.AnchorEngine
 import com.athulkrishna.anchor.ui.intervention.InterventionActivity
@@ -27,9 +28,13 @@ class AnchorAccessibilityService : AccessibilityService() {
     private var lastUrlChecked: String = ""
     private var lastEventLogMs: Long = 0L
     private var lastEventLogKey: String = ""
+    private var systemExemptPackages: Set<String> = emptySet()
+    private var settingsPackageName: String = "com.android.settings"
+    private var lastExemptRefreshMs: Long = 0L
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        refreshSystemExemptions(System.currentTimeMillis())
         val repo = (application as? AnchorApplication)?.repository
         val before = serviceInfo
         repo?.addLog("a11y", "service.connected.before", formatServiceInfo(before))
@@ -37,11 +42,7 @@ class AnchorAccessibilityService : AccessibilityService() {
         // Samsung One UI can bind an upgraded/sideloaded service with empty
         // AccessibilityServiceInfo (eventTypes=0, feedbackType=0, flags=0,
         // timeout=0). Re-apply the dynamically configurable fields declared
-        // in accessibility_service_config.xml via setServiceInfo(). Note:
-        // capabilities/canRetrieveWindowContent come from the XML meta-data
-        // at bind time and cannot be forced on from here; if they remain 0,
-        // Android restricted-settings approval or an OEM bind issue is
-        // preventing full accessibility access.
+        // in accessibility_service_config.xml via setServiceInfo().
         val expectedEvents = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or
             AccessibilityEvent.TYPE_VIEW_SCROLLED
@@ -82,19 +83,39 @@ class AnchorAccessibilityService : AccessibilityService() {
         }
     }
 
+    private fun refreshSystemExemptions(nowMs: Long) {
+        if (systemExemptPackages.isEmpty() || nowMs - lastExemptRefreshMs > 5 * 60_000L) {
+            systemExemptPackages = SystemPackageResolver.resolveExemptPackages(this)
+            settingsPackageName = SystemPackageResolver.resolveSettingsPackage(this)
+            lastExemptRefreshMs = nowMs
+        }
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val evt = event ?: return
         val pkg = evt.packageName?.toString() ?: return
         val repo = (application as? AnchorApplication)?.repository ?: return
         val settings = repo.settings.value
         val now = System.currentTimeMillis()
+        refreshSystemExemptions(now)
         logEventRateLimited(repo, evt.eventType, pkg, now)
+
+        if (evt.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && pkg != lastForegroundPackage) {
+            repo.currentForegroundPackage = pkg
+            if (pkg !in AnchorEngine.KNOWN_BROWSER_PACKAGES) {
+                lastUrlChecked = ""
+            }
+        }
+
         if (!settings.masterEnabled) return
 
-        val isStrict = AnchorEngine.isStrictLockActive(settings, now, repo.isFocusSessionRunning)
+        val isFocusRunning = repo.isFocusRunning(now)
+        val isStrict = AnchorEngine.isStrictLockActive(settings, now, isFocusRunning)
 
         // 1. Uninstall & Accessibility Disable Protection when Strict Mode or Uninstall Protection is active
-        if ((settings.uninstallProtectionEnabled || isStrict) && pkg == "com.android.settings") {
+        if ((settings.uninstallProtectionEnabled || isStrict) &&
+            (pkg == "com.android.settings" || pkg == settingsPackageName)
+        ) {
             val root = rootInActiveWindow
             if (root != null && isAttemptingToTamperWithAnchor(root)) {
                 repo.addLog("guard", "tamper.blocked", "Prevented Settings tamper during strict lock")
@@ -111,7 +132,7 @@ class AnchorAccessibilityService : AccessibilityService() {
                 reelsSwipeCount = 0
             }
 
-            if (AnchorEngine.isAppTargeted(pkg, settings, packageName)) {
+            if (AnchorEngine.isAppTargeted(pkg, settings, packageName, systemExemptPackages)) {
                 repo.addLog("a11y", "rule.targeted", "$pkg mode=${settings.operatingMode.name}")
                 val appRule = settings.appRules.find { it.packageName == pkg }
                 val appLabel = appRule?.appName?.takeIf { it.isNotBlank() } ?: resolveAppLabel(pkg)
@@ -127,16 +148,17 @@ class AnchorAccessibilityService : AccessibilityService() {
                 }
 
                 // Shared daily distraction pool across all targeted apps.
-                // UsageStats includes every enabled allowlist rule (and, in
-                // blocklist mode, every package except disabled rules). This
-                // is checked before focus/hard-block and normal interventions
-                // so switching apps cannot bypass the combined budget.
                 val usageToday = UsageStatsHelper.queryTodayUsageByPackage(this)
                 val totalBlockedMinutesToday = if (settings.operatingMode == com.athulkrishna.anchor.domain.OperatingMode.ALLOWLIST) {
                     settings.appRules.filter { it.enabled }.sumOf { usageToday[it.packageName] ?: 0 }
                 } else {
                     val disabled = settings.appRules.filter { !it.enabled }.map { it.packageName }.toSet()
-                    usageToday.entries.filter { it.key !in disabled }.sumOf { it.value }
+                    usageToday.entries.filter {
+                        it.key !in disabled &&
+                            it.key != packageName &&
+                            it.key !in AnchorEngine.CRITICAL_SYSTEM_PACKAGES &&
+                            it.key !in systemExemptPackages
+                    }.sumOf { it.value }
                 }
                 if (AnchorEngine.isSharedDailyPoolExhausted(settings, totalBlockedMinutesToday)) {
                     launchIntervention(
@@ -147,9 +169,7 @@ class AnchorAccessibilityService : AccessibilityService() {
                     return
                 }
 
-                // Daily open-count cap across distracting apps. The count is
-                // derived solely from recorded Anchor attempts, matching the
-                // browser extension's opened-attempt accounting.
+                // Daily open-count cap across distracting apps.
                 val opensToday = repo.countOpensToday(now)
                 if (AnchorEngine.isDailyOpenCapReached(settings, opensToday)) {
                     launchIntervention(
@@ -161,7 +181,7 @@ class AnchorAccessibilityService : AccessibilityService() {
                 }
 
                 // Check schedule/focus hard block
-                if (AnchorEngine.isHardBlockActive(settings, now, repo.isFocusSessionRunning)) {
+                if (AnchorEngine.isHardBlockActive(settings, now, isFocusRunning)) {
                     launchIntervention(pkg, appLabel, hardBlockReason = "Blocked during active Focus Session / Schedule")
                     return
                 }
@@ -230,9 +250,11 @@ class AnchorAccessibilityService : AccessibilityService() {
                 val blockReason = AnchorEngine.checkBrowserUrlBlocked(
                     rawUrl = urlText,
                     settings = settings,
-                    isFocusSessionRunning = repo.isFocusSessionRunning
+                    isFocusSessionRunning = isFocusRunning
                 )
                 if (blockReason != null) {
+                    // Navigate the browser back off the blocked page so reopening it later does not stay stuck on the blocked URL
+                    performGlobalAction(GLOBAL_ACTION_BACK)
                     repo.recordAttempt(AnchorEngine.normalizeDomain(urlText), urlText, "saved")
                     launchIntervention(pkg, AnchorEngine.normalizeDomain(urlText), hardBlockReason = blockReason)
                 }

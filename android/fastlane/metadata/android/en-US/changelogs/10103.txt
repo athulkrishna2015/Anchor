@@ -1,0 +1,7 @@
+* Fix AccessibilityService meta-data name so website blocking, Reels/Shorts detection, and Settings guard work reliably
+* Always exempt launchers, dialers, keyboards, and Settings in Block All Except Exclusions and Strict Focus modes
+* Persist active Focus sessions and run a foreground countdown service so clearing Recents never leaves apps stuck blocked
+* Fix notification silencing lifecycle and display the silenced notification digest in-app
+* Add editable Start/End time pickers for Focus Schedules
+* Request notification permission on Android 13+, handle onNewIntent in block overlays, and show accurate re-intervention timing
+* Remove unwired toggles and update store description to match implemented interventions
