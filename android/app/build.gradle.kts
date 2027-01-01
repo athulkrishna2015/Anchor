@@ -24,10 +24,10 @@ android {
         // literals are the current release so a plain source build is sane.
         versionCode = System.getenv("ANDROID_VERSION_CODE")?.toIntOrNull()
             ?: providers.gradleProperty("anchorVersionCode").orNull?.toIntOrNull()
-            ?: 10103
+            ?: 10104
         versionName = System.getenv("ANDROID_VERSION_NAME")
             ?: providers.gradleProperty("anchorVersionName").orNull
-            ?: "1.1.3"
+            ?: "1.1.4"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Locale filtering (AGP 8.7 spelling; localeFilters is newer AGP)
@@ -93,6 +93,14 @@ android {
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
         }
+    }
+
+    // No AGP dependency-metadata signing block: F-Droid's reproducible-build
+    // check (check-apk) rejects upstream APKs carrying it, and only Google
+    // Play consumes it. Keeps the signed APK byte-reproducible from source.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
     }
 
     lint {

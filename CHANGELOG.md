@@ -2,6 +2,11 @@
 
 All notable changes to the Anchor extension will be documented in this file.
 
+## [1.1.4] - 2027-01-01
+
+### Changed
+- **Android build metadata**: release APKs/AAB no longer embed AGP dependency metadata in the signing block, as required for F-Droid reproducible builds (F-Droid publishes the developer-signed APK after verifying it matches a from-source rebuild). No behavior changes.
+
 ## [1.1.3] - 2027-01-01
 
 ### Fixed

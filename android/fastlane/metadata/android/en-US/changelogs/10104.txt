@@ -1,0 +1,1 @@
+* Remove AGP dependency metadata from the APK signing block for F-Droid reproducible builds; no behavior changes
