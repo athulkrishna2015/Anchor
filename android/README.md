@@ -88,3 +88,46 @@ The included workflow `.github/workflows/android-ci-release.yml` runs unit tests
    - `KEY_ALIAS`: e.g. `anchor-release`
    - `KEY_PASSWORD`: Your key password (for PKCS12 keystores, match `KEYSTORE_PASSWORD`)
 3. Push a version tag (e.g. `git tag v1.0.0 && git push origin v1.0.0`) or trigger the workflow manually in GitHub Actions to publish a signed GitHub Release.
+
+## Reproducible builds (F-Droid)
+
+Anchor Android releases are [reproducibly built](https://f-droid.org/docs/Reproducible_Builds/):
+F-Droid rebuilds the app from source using the fdroiddata recipe (draft in
+[`../fdroid/com.athulkrishna.anchor.yml`](../fdroid/com.athulkrishna.anchor.yml),
+submitted as [fdroiddata MR !65280](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/65280))
+and compares the result with the signed universal APK published on GitHub
+releases (the recipe's `Binaries:` URL). If they match, F-Droid publishes the
+developer-signed APK, so the F-Droid, GitHub and Obtainium builds all share
+one signing key and update each other in place. Verified for 1.1.4: the
+F-Droid build plus the release signature is byte-identical to
+`anchor-android-v1.1.4-universal-signed.apk`
+(sha256 `65f0e3a357e0d77ffacc011aaf53ddb649cb1afe8377c5655639c3b22544b388`).
+
+To keep future releases reproducible:
+
+- Keep `dependenciesInfo { includeInApk = false; includeInBundle = false }`
+  in `app/build.gradle.kts`. AGP's encrypted dependency-metadata signing
+  block makes F-Droid's check-apk job reject the signed APK.
+- Keep the universal APK asset name `anchor-android-v<version>-universal-signed.apk`
+  under tag `android-v<version>` — the recipe's `Binaries:` URL is built
+  from the version name.
+- Keep the versionCode scheme (major*10000 + minor*100 + patch) and the
+  defaults in `app/build.gradle.kts` in sync with the tag.
+- Do not change the signing key. Its certificate SHA-256 is
+  `7a94bcaae9c0a571c11f6d57e9d8be4ac4e79a93bb0d0a0471354f80ecb3e15b`
+  (the recipe's `AllowedAPKSigningKeys`).
+- Avoid timestamps, build paths or filesystem-order-dependent content in
+  generated files, and keep AGP/build-tools versions pinned.
+
+Verify a release yourself with
+[apksigcopier](https://github.com/obfusk/apksigcopier): copy the signature
+from the GitHub APK onto F-Droid's unsigned build and compare hashes.
+
+```bash
+apksigcopier copy anchor-android-v<version>-universal-signed.apk fdroid-unsigned.apk copied.apk
+sha256sum anchor-android-v<version>-universal-signed.apk copied.apk   # must match
+```
+
+If a release ever fails to reproduce, F-Droid skips publishing that version:
+fix the cause and ship a new version — never re-upload a different APK under
+an existing version.

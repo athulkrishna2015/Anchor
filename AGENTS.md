@@ -59,3 +59,22 @@ Notes:
 - Close browser test tabs after each test.
 - Screenshots for docs must use demo data only (no real stats, domains, or feed content); see `DEVELOPMENT.md` §7.
 - Never print `.env` values or AMO secrets.
+
+## Android reproducible builds (F-Droid) — invariants
+
+Anchor Android is reproducibly built for F-Droid (see `android/README.md`):
+F-Droid rebuilds from source and publishes the developer-signed universal
+APK from GitHub releases if it matches byte-for-byte. Do not break this:
+
+- Keep `dependenciesInfo { includeInApk = false; includeInBundle = false }`
+  in `android/app/build.gradle.kts` (dependency-metadata signing block =
+  check-apk failure).
+- Universal asset name stays `anchor-android-v<version>-universal-signed.apk`
+  under tag `android-v<version>`; versionCode = major*10000+minor*100+patch,
+  defaults in build.gradle.kts in sync with the tag.
+- Signing cert SHA-256 `7a94bcaae9c0a571c11f6d57e9d8be4ac4e79a93bb0d0a0471354f80ecb3e15b`
+  (`AllowedAPKSigningKeys` in the fdroiddata recipe; draft in
+  `fdroid/com.athulkrishna.anchor.yml` — keep it in sync with the MR).
+- No timestamps/build paths/filesystem-order-dependent generated content.
+- After pushing recipe changes, watch the fdroiddata pipeline to a terminal
+  state before reporting done.
