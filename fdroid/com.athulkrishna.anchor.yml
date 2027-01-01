@@ -17,7 +17,7 @@ Repo: https://github.com/athulkrishna2015/Anchor.git
 Builds:
   - versionName: 1.1.3
     versionCode: 10103
-    commit: fa490995444128cfc48e71067beda35e1afac99f
+    commit: 75e8bb6ef892abeb7847aaa28884df23894add8a
     subdir: android/app
     prebuild: sed -i -e 's/isEnable = !isBuildingBundle && isBuildingRelease/isEnable = false/' build.gradle.kts
     gradle:
