@@ -150,6 +150,20 @@ jobs:
             android/anchor-android-v*-signed.apk
             android/anchor-android-v*-signed.aab
 
+      - name: Extract changelog section for release notes
+        if: startsWith(github.ref, 'refs/tags/android-v')
+        run: |
+          VERSION="${GITHUB_REF_NAME#android-v}"
+          awk -v ver="$VERSION" '
+            $0 ~ "^## \\[" ver "\\]" { in_section = 1; next }
+            in_section && /^## \[/ { exit }
+            in_section { print }
+          ' CHANGELOG.md > release-notes.md
+          if [ ! -s release-notes.md ]; then
+            echo "Anchor Android $VERSION" > release-notes.md
+          fi
+          cat release-notes.md
+
       - name: Publish Signed Release on GitHub Tag
         # android-v* tags only: v* tags belong to the extension release (release.yml),
         # and publishing here on v* would overwrite its name/notes.
@@ -157,7 +171,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           name: Anchor Android ${{ github.ref_name }}
-          generate_release_notes: true
+          body_path: release-notes.md
+          generate_release_notes: false
           files: |
             android/anchor-android-v*-signed.apk
             android/anchor-android-v*-signed.aab
