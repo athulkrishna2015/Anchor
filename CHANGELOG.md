@@ -2,6 +2,11 @@
 
 All notable changes to the Anchor extension will be documented in this file.
 
+## [Unreleased]
+
+### Added
+- **Support links**: Ko-fi support button in the Android app (Rules tab, native button opening the browser — no remote scripts), a Support link in the extension dashboard header, README Ko-fi buttons, and `.github/FUNDING.yml` for GitHub's Sponsor button.
+
 ## [1.1.5] - 2027-01-01
 
 ### Changed

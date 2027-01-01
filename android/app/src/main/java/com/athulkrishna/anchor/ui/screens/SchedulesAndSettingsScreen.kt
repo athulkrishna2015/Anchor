@@ -6,6 +6,7 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
@@ -338,6 +339,31 @@ fun SchedulesAndSettingsScreen(viewModel: MainViewModel) {
                                 fontWeight = FontWeight.Normal
                             )
                         }
+                    }
+                }
+            }
+        }
+
+        // Support development (native button; opens browser, no remote scripts)
+        item {
+            Card(
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Support Anchor", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Anchor is free and open source, with no ads, trackers, or accounts. " +
+                            "If it helps you reclaim your time, you can support its development on Ko-fi.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedButton(onClick = {
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://ko-fi.com/D1D01W6NQT"))
+                        runCatching { context.startActivity(intent) }
+                    }) {
+                        Text("Support on Ko-fi")
                     }
                 }
             }

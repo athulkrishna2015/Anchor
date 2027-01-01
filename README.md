@@ -86,6 +86,14 @@ For architecture overview, local testing setup, and compilation instructions, se
 
 ---
 
+## Support
+
+Anchor is free and open source, with no ads, trackers, or accounts. If it helps you reclaim your time, you can support its development on Ko-fi — one-time support, no account needed beyond Ko-fi's own checkout.
+
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/D1D01W6NQT)
+
+---
+
 ## Changelog
 
 See the full release history in [CHANGELOG.md](CHANGELOG.md).

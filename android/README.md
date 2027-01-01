@@ -56,6 +56,14 @@ Recorded automatically in CI with [Roborazzi](https://github.com/takahirom/robor
 3. **Display Over Other Apps** (`SYSTEM_ALERT_WINDOW`): Launches the full-screen intervention shield reliably from background.
 4. **Notifications** (`POST_NOTIFICATIONS`, Android 13+): Powers the ongoing "Don't Get Lost" session countdown timer.
 
+## Support
+
+Anchor is free and open source, with no ads, trackers, or accounts. If it helps you reclaim your time, you can support its development on Ko-fi — one-time support, no account needed beyond Ko-fi's own checkout.
+
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/D1D01W6NQT)
+
+---
+
 ## License
 
 The Anchor Android app is free software licensed under the
