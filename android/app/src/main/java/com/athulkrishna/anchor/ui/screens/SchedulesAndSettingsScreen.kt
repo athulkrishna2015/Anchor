@@ -4,7 +4,10 @@ import android.app.TimePickerDialog
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Intent
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.provider.Settings
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -34,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import com.athulkrishna.anchor.domain.OperatingMode
 import com.athulkrishna.anchor.service.AnchorDeviceAdminReceiver
 import com.athulkrishna.anchor.ui.MainViewModel
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -289,12 +293,36 @@ fun SchedulesAndSettingsScreen(viewModel: MainViewModel) {
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Local Diagnostic Logs (${logs.size}/300)", style = MaterialTheme.typography.titleMedium)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Local Diagnostic Logs (${logs.size}/300)", style = MaterialTheme.typography.titleMedium)
+                        OutlinedButton(onClick = {
+                            val clipboard = context.getSystemService(ClipboardManager::class.java)
+                            clipboard?.setPrimaryClip(
+                                ClipData.newPlainText("Anchor diagnostic logs", viewModel.repository.exportLogsJson())
+                            )
+                            Toast.makeText(context, "Copied ${logs.size} log entries", Toast.LENGTH_SHORT).show()
+                        }) {
+                            Text("Copy")
+                        }
+                        OutlinedButton(onClick = {
+                            val json = viewModel.repository.exportLogsJson()
+                            val dir = context.getExternalFilesDir(null) ?: context.filesDir
+                            val file = File(dir, "anchor-logs.json")
+                            runCatching { file.writeText(json) }
+                            Toast.makeText(context, "Exported to ${file.absolutePath}", Toast.LENGTH_LONG).show()
+                            val send = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, "Anchor diagnostic logs")
+                                putExtra(Intent.EXTRA_TEXT, json)
+                            }
+                            runCatching { context.startActivity(Intent.createChooser(send, "Export Anchor logs")) }
+                        }) {
+                            Text("Export")
+                        }
                         OutlinedButton(onClick = { viewModel.repository.clearLogs() }) {
                             Text("Clear")
                         }
