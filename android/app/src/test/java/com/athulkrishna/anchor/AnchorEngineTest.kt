@@ -170,6 +170,21 @@ class AnchorEngineTest {
                 selectedShortsTab = false
             )
         )
+        // The Shorts pivot (bottom-bar) button exists on every YouTube screen; it
+        // must not false-positive Home when the tab is unselected
+        assertNull(
+            AnchorEngine.detectShortFormFeed(
+                "com.google.android.youtube",
+                listOf(
+                    "com.google.android.youtube:id/results",
+                    "com.google.android.youtube:id/reel_pivot_button",
+                    "com.google.android.youtube:id/shorts_pivot_button"
+                ),
+                listOf("Shorts"),
+                settings,
+                selectedShortsTab = false
+            )
+        )
     }
 
     @Test

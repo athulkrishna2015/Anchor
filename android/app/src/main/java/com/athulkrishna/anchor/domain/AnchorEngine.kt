@@ -359,12 +359,10 @@ object AnchorEngine {
         "reel_dyn_dislike",
         "reel_progress_bar",
         "reel_time_bar",
-        "reel_pivot_button",
         "reel_vod_link",
         "shorts_player_view",
         "shorts_container",
         "shorts_recycler_view",
-        "shorts_pivot_button"
     )
 
     val INSTAGRAM_REELS_VIEW_IDS = listOf(
@@ -431,15 +429,16 @@ object AnchorEngine {
                         it.contains("reel_dyn_", ignoreCase = true) ||
                         it.contains("reel_progress_bar", ignoreCase = true) ||
                         it.contains("reel_time_bar", ignoreCase = true) ||
-                        it.contains("reel_pivot_button", ignoreCase = true) ||
                         it.contains("reel_vod_link", ignoreCase = true) ||
                         it.contains("shorts_player", ignoreCase = true) ||
                         it.contains("shorts_container", ignoreCase = true) ||
-                        it.contains("shorts_recycler", ignoreCase = true) ||
-                        it.contains("shorts_pivot_button", ignoreCase = true)
+                        it.contains("shorts_recycler", ignoreCase = true)
                 } || contentDescriptions.any {
+                    // Exclude *_pivot_button: the Shorts tab button sits in YouTube's
+                    // bottom pivot bar on every screen, selected or not.
                     it.equals("Shorts", ignoreCase = true) && viewIds.any { id ->
-                        id.contains("reel", ignoreCase = true) || id.contains("shorts", ignoreCase = true)
+                        (id.contains("reel", ignoreCase = true) || id.contains("shorts", ignoreCase = true)) &&
+                            !id.contains("pivot", ignoreCase = true)
                     }
                 }
                 if (isShorts) "YouTube Shorts" else null
