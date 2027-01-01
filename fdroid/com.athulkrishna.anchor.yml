@@ -16,9 +16,9 @@ Binaries:
   https://github.com/athulkrishna2015/Anchor/releases/download/android-v%v/anchor-android-v%v-universal-signed.apk
 
 Builds:
-  - versionName: 1.1.4
-    versionCode: 10104
-    commit: daeb3e69fec37c23c4be3668c6edae1308834168
+  - versionName: 1.1.5
+    versionCode: 10105
+    commit: 79490f3be0df6268aa7afdbaff526b9cea0d1882
     subdir: android/app
     gradle:
       - yes
@@ -43,5 +43,5 @@ MaintainerNotes: |-
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^android-v[0-9.]+$
 UpdateCheckData: 'android/app/build.gradle.kts|\?: (\d+)|.|\?: "([\d.]+)"'
-CurrentVersion: 1.1.4
-CurrentVersionCode: 10104
+CurrentVersion: 1.1.5
+CurrentVersionCode: 10105
