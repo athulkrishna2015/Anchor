@@ -10,7 +10,7 @@ on:
       - '**/*.md'
       - 'android/assets/**'
       - 'android/LICENSE'
-      - 'android/fastlane/**'
+      - 'android/app/fastlane/**'
       - 'fdroid/**'
   workflow_dispatch:
     inputs:

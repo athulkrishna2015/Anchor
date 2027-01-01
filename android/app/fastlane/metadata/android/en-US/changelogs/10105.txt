@@ -1,0 +1,1 @@
+* Move store metadata (fastlane) into android/app so F-Droid finds the listing texts and screenshots; no behavior changes

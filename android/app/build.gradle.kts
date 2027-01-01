@@ -24,10 +24,10 @@ android {
         // literals are the current release so a plain source build is sane.
         versionCode = System.getenv("ANDROID_VERSION_CODE")?.toIntOrNull()
             ?: providers.gradleProperty("anchorVersionCode").orNull?.toIntOrNull()
-            ?: 10104
+            ?: 10105
         versionName = System.getenv("ANDROID_VERSION_NAME")
             ?: providers.gradleProperty("anchorVersionName").orNull
-            ?: "1.1.4"
+            ?: "1.1.5"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Locale filtering (AGP 8.7 spelling; localeFilters is newer AGP)

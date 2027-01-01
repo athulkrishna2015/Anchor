@@ -2,6 +2,11 @@
 
 All notable changes to the Anchor extension will be documented in this file.
 
+## [1.1.5] - 2027-01-01
+
+### Changed
+- **Android store metadata**: moved the fastlane listing (texts, icon, screenshots, changelogs) from `android/fastlane/` to `android/app/fastlane/` so F-Droid finds it with the recipe's `subdir: android/app`. No behavior changes.
+
 ## [1.1.4] - 2027-01-01
 
 ### Changed

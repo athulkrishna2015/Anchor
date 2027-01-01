@@ -9,7 +9,7 @@ on:
       - '!android/**/*.md'
       - '!android/assets/**'
       - '!android/LICENSE'
-      - '!android/fastlane/**'
+      - '!android/app/fastlane/**'
       - '.github/workflows/android-ci-release.yml'
     tags: ['v*', 'android-v*']
   pull_request:
@@ -20,7 +20,7 @@ on:
       - '!android/**/*.md'
       - '!android/assets/**'
       - '!android/LICENSE'
-      - '!android/fastlane/**'
+      - '!android/app/fastlane/**'
       - '.github/workflows/android-ci-release.yml'
   workflow_dispatch:
     inputs:
