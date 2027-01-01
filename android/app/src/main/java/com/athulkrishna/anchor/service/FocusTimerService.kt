@@ -36,6 +36,21 @@ class FocusTimerService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         ensureChannel()
+        val repo = (application as? AnchorApplication)?.repository
+        val session = repo?.activeFocusSession?.value
+        // startForegroundService() contract: startForeground() must be called
+        // promptly on every start, even if the session already expired or was
+        // cleared while the process was dead - otherwise Android crashes the
+        // app with RemoteServiceException.
+        startForeground(
+            NOTIF_ID,
+            buildNotification(
+                session?.label ?: "Deep Focus",
+                session?.phase ?: FocusPhase.FOCUS,
+                0,
+                isStopwatch = session?.mode == FocusTimerMode.STOPWATCH
+            )
+        )
         when (intent?.action) {
             ACTION_STOP -> {
                 tickerJob?.cancel()
@@ -44,14 +59,11 @@ class FocusTimerService : Service() {
                 return START_NOT_STICKY
             }
             else -> {
-                val repo = (application as? AnchorApplication)?.repository
-                val session = repo?.activeFocusSession?.value
                 if (session == null || !session.isRunning) {
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                     return START_NOT_STICKY
                 }
-                startForeground(NOTIF_ID, buildNotification(session.label, session.phase, 0, isStopwatch = session.mode == FocusTimerMode.STOPWATCH))
                 startTicker()
             }
         }

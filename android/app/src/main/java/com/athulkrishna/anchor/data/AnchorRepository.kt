@@ -150,7 +150,13 @@ class AnchorRepository(context: Context) {
             session.phaseEndEpochMs > 0L &&
             nowMs >= session.phaseEndEpochMs
         ) {
-            expireTimedFocusSessionIfElapsed(session, nowMs)
+            // Grace window: FocusTimerService ticks every second and owns
+            // phase transitions (Pomodoro focus -> break) and completion
+            // recording. Only auto-expire here if the service has clearly
+            // not handled it, so the two never race at phase end.
+            if (nowMs - session.phaseEndEpochMs > EXPIRY_GRACE_MS) {
+                expireTimedFocusSessionIfElapsed(session, nowMs)
+            }
             return false
         }
         return true
@@ -290,6 +296,12 @@ class AnchorRepository(context: Context) {
 
     @Synchronized
     fun recordBatchedNotification(item: BatchedNotification) {
+        // Notification updates repost the same content; don't duplicate it.
+        val isDuplicate = _batchedNotifications.value.any {
+            it.packageName == item.packageName && it.title == item.title && it.text == item.text &&
+                item.timestampMs - it.timestampMs in 0..120_000L
+        }
+        if (isDuplicate) return
         val updated = (_batchedNotifications.value + item).takeLast(100)
         _batchedNotifications.value = updated
         prefs.edit().putString(KEY_BATCHED_NOTIFS, json.encodeToString(updated)).apply()
@@ -322,5 +334,6 @@ class AnchorRepository(context: Context) {
         private const val KEY_VISIT_STARTS = "anchor_visit_starts_v1"
         private const val KEY_ACTIVE_FOCUS = "anchor_active_focus_v1"
         private const val KEY_BATCHED_NOTIFS = "anchor_batched_notifs_v1"
+        private const val EXPIRY_GRACE_MS = 15_000L
     }
 }

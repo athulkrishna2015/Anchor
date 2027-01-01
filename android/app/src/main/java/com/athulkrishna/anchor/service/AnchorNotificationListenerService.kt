@@ -24,6 +24,8 @@ class AnchorNotificationListenerService : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         sbn ?: return
         if (sbn.isOngoing) return
+        // Group summaries duplicate the individual notifications in the digest.
+        if ((sbn.notification?.flags ?: 0) and Notification.FLAG_GROUP_SUMMARY != 0) return
         val pkg = sbn.packageName ?: return
         val app = application as? AnchorApplication ?: return
         val repo = app.repository
