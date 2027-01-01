@@ -10,6 +10,7 @@ All notable changes to the Anchor extension will be documented in this file.
 - **Android Strict Focus persistence**: active focus sessions persist with their wall-clock end time and run a foreground countdown service, so clearing Recents keeps the countdown and sessions always expire cleanly instead of leaving apps stuck blocked.
 - **Android notification silencing**: silencing now stops the moment a focus session ends, silenced notifications persist across process death, ongoing notifications are skipped, and the in-app digest shows the actual silenced notifications.
 - **Android re-intervention and browser blocking**: re-intervention prompts only appear while you are still in the targeted app and show the real elapsed time; blocked browser pages navigate back so reopening the browser is not stuck on the blocked URL.
+- **Android YouTube Shorts detection**: Shorts/Reels are now found by direct view-ID lookup instead of a depth-limited tree walk, so Shorts blocking works during playback and swiping; YouTube Study Mode blocks Shorts even when Reels blocking is off.
 
 ### Added
 - **Android schedule editing**: focus schedule start and end times are editable with time pickers on each schedule card.
