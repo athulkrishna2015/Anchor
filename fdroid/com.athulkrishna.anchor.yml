@@ -1,6 +1,5 @@
 # Draft fdroiddata metadata for Anchor Android — submitted as
 # https://gitlab.com/fdroid/fdroiddata/-/merge_requests/65280
-# Listing text/screenshots: android/fastlane/metadata/android/en-US/
 Categories:
   - Digital Wellbeing
 License: GPL-3.0-or-later
@@ -13,16 +12,20 @@ AutoName: Anchor
 
 RepoType: git
 Repo: https://github.com/athulkrishna2015/Anchor.git
+Binaries: 
+  https://github.com/athulkrishna2015/Anchor/releases/download/android-v%v/anchor-android-v%v-universal-signed.apk
 
 Builds:
-  - versionName: 1.1.3
-    versionCode: 10103
-    commit: 75e8bb6ef892abeb7847aaa28884df23894add8a
+  - versionName: 1.1.4
+    versionCode: 10104
+    commit: daeb3e69fec37c23c4be3668c6edae1308834168
     subdir: android/app
     gradle:
       - yes
     prebuild: sed -i -e 's/isEnable = !isBuildingBundle && isBuildingRelease/isEnable
       = false/' build.gradle.kts
+
+AllowedAPKSigningKeys: 7a94bcaae9c0a571c11f6d57e9d8be4ac4e79a93bb0d0a0471354f80ecb3e15b
 
 MaintainerNotes: |-
   The Android app lives in the android/ subdir of a repo that also holds a
@@ -33,9 +36,12 @@ MaintainerNotes: |-
   libraries). The app has no INTERNET permission and
   no trackers. It uses AccessibilityService, Usage Access and Display Over
   Other Apps solely to block user-chosen distracting apps/feeds on-device.
+  Builds are reproducible and verified byte-identical to the upstream
+  signed APK, so F-Droid publishes the developer-signed APK from
+  Binaries after verification.
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^android-v[0-9.]+$
 UpdateCheckData: 'android/app/build.gradle.kts|\?: (\d+)|.|\?: "([\d.]+)"'
-CurrentVersion: 1.1.3
-CurrentVersionCode: 10103
+CurrentVersion: 1.1.4
+CurrentVersionCode: 10104
