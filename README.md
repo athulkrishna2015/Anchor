@@ -19,11 +19,11 @@ All our code is available on [GitHub](https://github.com/athulkrishna2015/Anchor
 - **Chrome / Chromium (ZIP, load unpacked via `chrome://extensions`):** [anchor_chrome_v4.1.1.zip](https://github.com/athulkrishna2015/Anchor/releases/download/v4.1.1/anchor_chrome_v4.1.1_20261230_135354.zip)
 - [Extension release notes](https://github.com/athulkrishna2015/Anchor/releases/tag/v4.1.1)
 
-**Android app — 1.1.2**
+**Android app — 1.1.3**
 
-- **APK for most phones (arm64-v8a):** [anchor-android-v1.1.2-arm64-v8a-signed.apk](https://github.com/athulkrishna2015/Anchor/releases/download/android-v1.1.2/anchor-android-v1.1.2-arm64-v8a-signed.apk)
-- **Universal APK (any CPU):** [anchor-android-v1.1.2-universal-signed.apk](https://github.com/athulkrishna2015/Anchor/releases/download/android-v1.1.2/anchor-android-v1.1.2-universal-signed.apk)
-- [All Android builds (armeabi-v7a, x86_64, AAB) and release notes](https://github.com/athulkrishna2015/Anchor/releases/tag/android-v1.1.2)
+- **APK for most phones (arm64-v8a):** [anchor-android-v1.1.3-arm64-v8a-signed.apk](https://github.com/athulkrishna2015/Anchor/releases/download/android-v1.1.3/anchor-android-v1.1.3-arm64-v8a-signed.apk)
+- **Universal APK (any CPU):** [anchor-android-v1.1.3-universal-signed.apk](https://github.com/athulkrishna2015/Anchor/releases/download/android-v1.1.3/anchor-android-v1.1.3-universal-signed.apk)
+- [All Android builds (armeabi-v7a, x86_64, AAB) and release notes](https://github.com/athulkrishna2015/Anchor/releases/tag/android-v1.1.3)
 - **Automatic updates:** tap the badge on your phone to add Anchor Android to [Obtainium](https://github.com/ImranR98/Obtainium). It tracks this repository's Android releases (the link is preconfigured to ignore browser-extension releases), notifies you of new versions, and installs updates, picking the APK for your phone's CPU.
 
 <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22com.athulkrishna.anchor%22%2C%22url%22%3A%22https%3A%2F%2Fgithub.com%2Fathulkrishna2015%2FAnchor%22%2C%22author%22%3A%22athulkrishna2015%22%2C%22name%22%3A%22Anchor%20Android%22%2C%22additionalSettings%22%3A%22%7B%5C%22includePrereleases%5C%22%3Afalse%2C%5C%22fallbackToOlderReleases%5C%22%3Atrue%2C%5C%22filterReleaseTitlesByRegEx%5C%22%3A%5C%22Anchor%20Android%5C%22%2C%5C%22sortMethodChoice%5C%22%3A%5C%22date%5C%22%2C%5C%22versionExtractionRegEx%5C%22%3A%5C%22%5C%5C%5C%5Cd%2B%5C%5C%5C%5C.%5C%5C%5C%5Cd%2B%5C%5C%5C%5C.%5C%5C%5C%5Cd%2B%5C%22%2C%5C%22matchGroupToUse%5C%22%3A%5C%22%5C%22%2C%5C%22autoApkFilterByArch%5C%22%3Atrue%7D%22%7D"><img src="android/assets/badge_obtainium.png" alt="Get Anchor Android on Obtainium" height="48"></a>
