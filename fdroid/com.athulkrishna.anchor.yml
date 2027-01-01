@@ -19,9 +19,10 @@ Builds:
     versionCode: 10103
     commit: 75e8bb6ef892abeb7847aaa28884df23894add8a
     subdir: android/app
-    prebuild: sed -i -e 's/isEnable = !isBuildingBundle && isBuildingRelease/isEnable = false/' build.gradle.kts
     gradle:
       - yes
+    prebuild: sed -i -e 's/isEnable = !isBuildingBundle && isBuildingRelease/isEnable
+      = false/' build.gradle.kts
 
 MaintainerNotes: |-
   The Android app lives in the android/ subdir of a repo that also holds a
