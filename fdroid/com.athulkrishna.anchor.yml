@@ -27,19 +27,6 @@ Builds:
 
 AllowedAPKSigningKeys: 7a94bcaae9c0a571c11f6d57e9d8be4ac4e79a93bb0d0a0471354f80ecb3e15b
 
-MaintainerNotes: |-
-  The Android app lives in the android/ subdir of a repo that also holds a
-  browser extension; android/LICENSE (GPL-3.0-or-later) covers the Android
-  app. versionCode scheme is major*10000+minor*100+patch. GitHub releases
-  ship per-ABI splits plus a universal APK; the prebuild step disables ABI
-  splits so F-Droid gets a single universal APK (the app has no native
-  libraries). The app has no INTERNET permission and
-  no trackers. It uses AccessibilityService, Usage Access and Display Over
-  Other Apps solely to block user-chosen distracting apps/feeds on-device.
-  Builds are reproducible and verified byte-identical to the upstream
-  signed APK, so F-Droid publishes the developer-signed APK from
-  Binaries after verification.
-
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^android-v[0-9.]+$
 UpdateCheckData: 'android/app/build.gradle.kts|\?: (\d+)|.|\?: "([\d.]+)"'
